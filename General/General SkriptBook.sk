@@ -22,10 +22,19 @@ on inventory click:
 	name of event-inventory is {@itemname}
 	cancel event
 	if type of event-item is book:
-		set {_lore} to line 3 of lore of event-item
+		set {_lores::*} to lore of event-item
+		set {_size} to size of {_lores::*}
+		set {_lore} to {_lores::%{_size}%}
+
 		replace "§8" with "" in {_lore}
 		replace "\" with "/" in {_lore}
-		setSkriptList(player, {_lore})
+		if click type is left mouse button:
+			setSkriptList(player, {_lore})
+		else if click type is right mouse button:
+			set {_removepath} to "plugins/Skript/scripts/"
+			replace {_removepath} with "" in {_lore}
+			set {_file} to "%{_lore}%/"
+			make player execute command "/sk reload %{_file}%"
 
 	else if type of event-item is arrow:
 		set {_lore} to line 1 of lore of event-item
@@ -121,7 +130,7 @@ function setSkriptList(player: player, path: text = "plugins/Skript/scripts", pa
 		set {_dirname} to {_loopfile}.getName()
 		{_dirname} does not contain ".git"
 		if {_slot} >= 0:
-			set slot {_slot} of {_player}'s current inventory to book named "§6%{_dirname}%" with lore "§a左クリック §eでディレクトリを開く", " " and "§8%{_loopfile}%"
+			set slot {_slot} of {_player}'s current inventory to book named "§6%{_dirname}%" with lore "§a左クリック §eでディレクトリを開く", "§a右クリック §eで再読み込みする", " " and "§8%{_loopfile}%"
 		add 1 to {_slot}
 
 		set {_looping} to false if {_slot} >= {_maxDisplay}
