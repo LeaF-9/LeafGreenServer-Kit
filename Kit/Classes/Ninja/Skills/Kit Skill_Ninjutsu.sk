@@ -77,8 +77,40 @@ options:
 	# 演出
 	hono-colors: rgb(255, 69, 0), rgb(255, 110, 20), rgb(255, 150, 30), rgb(230, 40, 20) and rgb(190, 25, 10)  # 色パレット (赤〜橙)
 
+	# --- Ninjutsu -氷- ---
+	# 効果
+	hyou-charge: 1  # 発動から凍結までの溜め時間 (秒)
+	hyou-radius: 5  # 凍結させる範囲の半径 (発動地点から m)
+	hyou-freeze-time: 2  # 凍結時間 (秒)
+	# 演出
+	hyou-colors: rgb(255, 255, 255), rgb(225, 245, 255), rgb(190, 232, 250), rgb(150, 215, 240) and rgb(110, 195, 230)  # 色パレット (白〜水色)
+
+	# --- Ninjutsu -雷- ---
+	# 効果
+	rai-points: 5  # 発動地点以外に雷を落とす地点の数
+	rai-min-distance: 1  # 雷を落とす地点の発動地点からの最小距離 (水平 m)
+	rai-max-distance: 7  # 雷を落とす地点の発動地点からの最大距離 (水平 m)
+	rai-search-up: 3  # 地面を探す範囲 (発動地点の高さから上 m)
+	rai-search-down: 5  # 地面を探す範囲 (発動地点の高さから下 m)
+	rai-point-attempts: 10  # 地面が見つからなかった時に地点を選び直す回数
+	rai-delay: 1  # 地点を光らせてから雷を落とすまでの時間 (秒)
+	rai-hit-radius: 2  # 雷の当たり判定の半径 (着弾地点から m)
+	rai-damage: 2  # 雷のダメージ (固定❤, 同じ敵へは発動1回につき1回)
+	rai-palsy-time: 5  # 麻痺効果の時間 (秒)
+	# 演出
+	rai-colors: rgb(255, 255, 0), rgb(255, 235, 60), rgb(255, 215, 0), rgb(255, 245, 150) and rgb(240, 200, 30)  # 色パレット (黄)
+	rai-bolt-height: 12  # 発動地点以外の地点に落とすパーティクルの雷の高さ (着弾地点から上 m)
+	rai-bolt-step: 1  # パーティクルの雷が折れ曲がる間隔 (m)
+	rai-bolt-width: 0.6  # パーティクルの雷のジグザグの振れ幅 (m)
+	rai-bolt-branches: 2  # パーティクルの雷の枝分かれの数
+	rai-bolt-accent-chance: 20  # パーティクルの雷でアクセント色を使う確率 (%)
+	rai-bolt-volume: 0.5  # パーティクルの雷の音量
+	rai-bolt-colors: rgb(255, 255, 255), rgb(248, 250, 255), rgb(240, 244, 252), rgb(252, 252, 245) and rgb(232, 238, 248)  # 色パレット (パーティクルの雷: 白)
+	rai-bolt-accent-colors: rgb(255, 250, 205), rgb(255, 245, 175), rgb(255, 240, 150), rgb(250, 242, 190) and rgb(255, 252, 220)  # 色パレット (パーティクルの雷のアクセント: 薄い黄)
+
 import:
 	org.bukkit.event.entity.EntityDamageByEntityEvent
+	org.bukkit.Particle
 
 on load:
 	register item tag named "ninjutsu-dye" using orange dye, light blue dye, yellow dye, lime dye, gray dye, cyan dye, blue dye, red dye
@@ -169,9 +201,9 @@ function kitEffect_Ninjutsu(player: player):
 			else if {_nin} is "L - R - R":
 				set {_player}'s tool to blue dye named "§5Ninjutsu §9[§1水§9]" with lore "§f心身を癒やす水遁の術", "§5§m------------------------------", "§f[§d§l効果§f]", "§6§l忍術", "", "§3右クリック§7:", "§8- §d周辺5m§7に§e水のベール§7を§6§l展開 §b5秒" and "§8- §dベール内の§2自身§dと§2味方§7を§6§l消火§7し§a再生能力 II§6§l付与"
 			else if {_nin} is "R - L - R":
-				set {_player}'s tool to cyan dye named "§5Ninjutsu §9[§3氷§9]" with lore "§f動きを固める氷遁の術", "§5§m------------------------------", "§f[§d§l効果§f]", "§6§l忍術", "", "§3右クリック§7:", "§8- §b1秒後§7,§d周辺5m§cの§4敵§7に§6§l凍結効果 §b2秒", "§8- §d周辺5m§7に§e氷結フィールド§7を§6§l展開 §b5秒", "§8- §dエリア内の§4敵§7に§c移動速度低下 I§6§l付与" and "§8- §b1秒間継続§7で§dエリア内にいる§4敵§7に§6§l凍結効果 §b0.25秒"
+				set {_player}'s tool to cyan dye named "§5Ninjutsu §9[§3氷§9]" with lore "§f動きを固める氷遁の術", "§5§m------------------------------", "§f[§d§l効果§f]", "§6§l忍術", "", "§3右クリック§7:" and "§8- §b{@hyou-charge}秒後§7,§d周辺{@hyou-radius}m§cの§4敵§7に§6§l凍結効果 §b{@hyou-freeze-time}秒"
 			else if {_nin} is "R - R - R":
-				set {_player}'s tool to yellow dye named "§5Ninjutsu §9[§e雷§9]" with lore "§f痺れを与える雷遁の術", "§5§m------------------------------", "§f[§d§l効果§f]", "§6§l忍術", "", "§3右クリック§7:", "§8- §d周辺5m§cの§4敵§に§e固定§4❤2§c§lダメージ§7と§6§l麻痺効果 §b5秒" and "§8- §dヒットした§4敵§7を§d5m内§7に§6§l拘束 §b5秒"
+				set {_player}'s tool to yellow dye named "§5Ninjutsu §9[§e雷§9]" with lore "§f痺れを与える雷遁の術", "§5§m------------------------------", "§f[§d§l効果§f]", "§6§l忍術", "", "§3右クリック§7:", "§8- §2自身§7の地点と§d周囲{@rai-max-distance}m内§7の§d{@rai-points}地点§7を§6§l光らせる", "§8- §b{@rai-delay}秒後§7,光った地点に§e雷§7を§6§l落とす" and "§8- §e雷§7の§d周囲{@rai-hit-radius}m§cの§4敵§7に§e固定§4❤{@rai-damage}§c§lダメージ§7と§6§l麻痺効果 §b{@rai-palsy-time}秒"
 
 on rightclick:
 	set {_tool} to player's tool
@@ -830,49 +862,34 @@ local function kitParticle_Ninjutsu_HONO_Land(loc: location):  # 火の粉の着
 		playSound("block.fire.extinguish", 0.3, 1.8, {_loc})
 
 # Ninjutsu -氷-
+# 溜めの後, 発動地点の周囲の敵プレイヤーを凍結させる (数値は options で変更)
 local function kitNinjutsu_HYOU(player: player, loc: location):
 	kitParticle_Ninjutsu_HYOU_1({_loc})
-	wait a seconds
-	kitParticle_Ninjutsu_HYOU_2({_loc})
-	sendTimeBossbar_GREEN({_player}, "Ninjutsu - 氷 -", 100)
-	loop all players in radius 5 around {_loc}:
-		kitCheckTeam({_player}, loop-player, false) is true
-		kitFreeze(loop-player, 40)
-		kitEffectDescription(loop-player, "§b§l凍結")
-	loop 100 times:
-		delete {_jb::*}
-		loop all players in radius 5 around {_loc}:
-			kitCheckTeam(loop-player, {_player}, false) is true
-			if getDebuffs(loop-player, "Freeze") is false:
-				add 1 to {_eg::%loop-player%}
-				if {_eg::%loop-player%} >= 20:
-					set {_eg::%loop-player%} to 0
-					kitFreeze(loop-player, 5)
-					kitEffectDescription(loop-player, "§b§l凍結")
-					playSound("block.glass.break", 1, 2, loop-player)
-			set {_jb::%loop-player%} to true
-		loop all players:
-			getGameType(loop-player) is "Kit"
-			{_eg::%loop-player%} is set
-			if {_jb::%loop-player%} is true:
-				applyEffect(loop-player, slowness, 1, 40, true)
-				kitParticle_Ninjutsu_HYOU_3(loop-player)
-			else:
-				if {_eg::%loop-player%} > 0:
-					subtract 1 from {_eg::%loop-player%}
+	set {_charge} to max(round({@hyou-charge} * 20), 1)
+	loop {_charge} times:
 		wait a tick
-	loop all players:
-		{_eg::%loop-player%} is set
-		resetEffect(loop-player)
+	kitParticle_Ninjutsu_HYOU_2({_loc})
+	set {_freeze} to max(round({@hyou-freeze-time} * 20), 1)
+	loop all players in radius {@hyou-radius} around {_loc}:
+		kitCheckTeam({_player}, loop-player, false) is true
+		kitFreeze(loop-player, {_freeze})
+		kitEffectDescription(loop-player, "§b§l凍結")
+		kitParticle_Ninjutsu_HYOU_3(loop-player, {_freeze})
 
-local function kitParticle_Ninjutsu_HYOU_1(loc: location):  # 発動前の溜め演出 1秒間
+local function kitParticle_Ninjutsu_HYOU_1(loc: location):  # 発動前の溜め演出
+	set {_colors::*} to {@hyou-colors}
+	set {_ticks} to max(round({@hyou-charge} * 20), 1)
 	add 1 to y of {_loc}
 	set {_rad.in} to 0
 	set {_rad.ex} to 45
-	set {_meter.in} to 3
-	set {_meter.ex} to 5
-	loop 20 times:
-		playSound("block.powder_snow.break", 1, 0.5 + 0.05 * loop-number, {_loc})
+	set {_meter.in} to {@hyou-radius} * 0.6
+	set {_meter.ex} to {@hyou-radius}
+	set {_dec.in} to {_meter.in} / {_ticks}
+	set {_dec.ex} to {_meter.ex} / {_ticks}
+	set {_t} to 0
+	loop {_ticks} times:
+		add 1 to {_t}
+		playSound("block.powder_snow.break", 1, 0.5 + {_t} / {_ticks}, {_loc})
 		loop 4 times:
 			add 90 to {_rad.in}
 			set {_el.in} to {_loc}
@@ -884,16 +901,28 @@ local function kitParticle_Ninjutsu_HYOU_1(loc: location):  # 発動前の溜め
 			add {_meter.ex} * sin({_rad.ex}) to x of {_el.ex}
 			add {_meter.ex} * cos({_rad.ex}) to z of {_el.ex}
 			spawnParticle_DustTransition(rgb(37, 183, 192), rgb(130, 205, 221), 1.5, {_el.ex})
+		# 追加: 周囲から中心へ吸い込まれる冷気
+		loop 3 times:
+			set {_el} to {_loc} ~ randomVector(max({_meter.ex}, 0.5))
+			set {_v} to setVector({_el}, {_loc})
+			spawnParticle_Vector(Particle.SNOWFLAKE, {_v}, 0.15, {_el})
+		loop 2 times:
+			set {_el} to {_loc} ~ randomVector(max({_meter.in}, 0.3))
+			set {_color} to random element out of {_colors::*}
+			spawnParticle_Dust({_color}, 1, {_el})
 		add 3 to {_rad.in}
 		add 3 to {_rad.ex}
-		subtract 0.15 from {_meter.in}
-		subtract 0.25 from {_meter.ex}
+		subtract {_dec.in} from {_meter.in}
+		subtract {_dec.ex} from {_meter.ex}
 		wait a tick
 
-local function kitParticle_Ninjutsu_HYOU_2(loc: location):  # 発動後の爆発とフィールド演出 5秒間
+local function kitParticle_Ninjutsu_HYOU_2(loc: location):  # 凍結時の爆発演出
+	set {_colors::*} to {@hyou-colors}
 	# 爆発演出
 	playSound("block.glass.break", 1, 0.5, {_loc})
-	loop all blocks in radius 5 around {_loc}:
+	playSound("entity.player.hurt_freeze", 1, 0.8, {_loc})
+	playSound("block.amethyst_block.break", 1, 1.5, {_loc})
+	loop all blocks in radius {@hyou-radius} around {_loc}:
 		loop-block is air
 		chance of 5%:
 			spawnParticle_Block(ice, location of loop-block)
@@ -901,32 +930,78 @@ local function kitParticle_Ninjutsu_HYOU_2(loc: location):  # 発動後の爆発
 			spawnParticle_Block(blue ice, location of loop-block)
 		chance of 5%:
 			spawnParticle_Block(snow block, location of loop-block)
-	# フィールド演出
+		# 追加: 範囲内に舞う氷の粉 (旧フィールド演出の falling_dust を1回だけ)
+		chance of 2%:
+			spawnParticle_BlockData(falling_dust, ice, location of loop-block)
+		chance of 2%:
+			spawnParticle_BlockData(falling_dust, blue ice, location of loop-block)
+		chance of 2%:
+			spawnParticle_BlockData(falling_dust, snow block, location of loop-block)
+	set {_ground} to {_loc}
+	add 0.2 to y of {_ground}
 	add 1 to y of {_loc}
-	set {_rad} to 0
-	loop 100 times:
-		loop 8 times:
-			add 45 to {_rad}
-			set {_el} to {_loc}
-			add 5 * sin({_rad}) to x of {_el}
-			add 5 * cos({_rad}) to z of {_el}
-			spawnParticle_DustTransition(rgb(0, 163, 175), rgb(131, 204, 210), 2, {_el})
-		add 10 to {_rad}
-		loop all blocks in radius 5 around {_loc}:
-			loop-block is air
-			chance of 1%:
-				spawnParticle_BlockData(falling_dust, ice, location of loop-block)
-			chance of 1%:
-				spawnParticle_BlockData(falling_dust, blue ice, location of loop-block)
-			chance of 1%:
-				spawnParticle_BlockData(falling_dust, snow block, location of loop-block)
+	# 追加: 中心から外へ吹き出す吹雪
+	loop 40 times:
+		spawnParticle_Vector(Particle.SNOWFLAKE, randomVector(1), 0.5, {_loc})
+	loop 20 times:
+		set {_el} to {_loc} ~ randomVector(a random number between 0.3 and 1.5)
+		set {_color} to random element out of {_colors::*}
+		spawnParticle_Dust({_color}, 1.5, {_el})
+	# 追加: 足元から半径{@hyou-radius}mまで広がる冷気の波
+	set {_wticks} to 6
+	set {_w} to 0
+	loop {_wticks} times:
+		add 1 to {_w}
+		set {_r} to {@hyou-radius} * {_w} / {_wticks}
+		set {_n} to max(round({_r} * 8), 8)
+		set {_k} to 0
+		loop {_n} times:
+			add 1 to {_k}
+			set {_rad} to 360 * {_k} / {_n}
+			set {_el} to {_ground}
+			add {_r} * sin({_rad}) to x of {_el}
+			add {_r} * cos({_rad}) to z of {_el}
+			set {_color} to random element out of {_colors::*}
+			spawnParticle_Dust({_color}, 1.5, {_el})
+			chance of 30%:
+				spawnParticle_Vector(Particle.SNOWFLAKE, vector(0, 1, 0), 0.05, {_el})
 		wait a tick
 
-local function kitParticle_Ninjutsu_HYOU_3(player: player):  # フィールド内のプレイヤー演出
-	playSound("block.snow.step", 0.1, 1.1, {_player}, true)
-	loop 3 times:
-		set {_el} to aroundEffect({_player})
-		spawnParticle_Block(snow block, {_el})
+local function kitParticle_Ninjutsu_HYOU_3(player: player, ticks: number):  # 凍結した敵の演出 (凍結中)
+	set {_colors::*} to {@hyou-colors}
+	playSound("entity.player.hurt_freeze", 1, 1, {_player})
+	# 凍結した瞬間に氷が張り付く
+	loop 10 times:
+		spawnParticle_Block(ice, aroundEffect({_player}, 0.5))
+	set {_t} to 0
+	loop {_ticks} times:
+		add 1 to {_t}
+		stop if {_player} is not online
+		# 体の周りの冷気
+		loop 2 times:
+			set {_color} to random element out of {_colors::*}
+			spawnParticle_Dust({_color}, 1, aroundEffect({_player}, 0.6))
+		chance of 25%:
+			spawnParticle(Particle.SNOWFLAKE, aroundEffect({_player}, 0.6))
+		# 足元で回る氷の輪
+		set {_k} to 0
+		loop 4 times:
+			add 1 to {_k}
+			set {_rad} to {_t} * 15 + 90 * {_k}
+			set {_el} to location of {_player}
+			add 0.7 * sin({_rad}) to x of {_el}
+			add 0.7 * cos({_rad}) to z of {_el}
+			add 0.1 to y of {_el}
+			set {_color} to random element out of {_colors::*}
+			spawnParticle_Dust({_color}, 1.2, {_el})
+		wait a tick
+		if getDebuffs({_player}, "Freeze") is false:
+			exit loop
+	# 凍結が解けた時に氷が砕ける
+	stop if {_player} is not online
+	playSound("block.glass.break", 0.6, 1.8, {_player})
+	loop 8 times:
+		spawnParticle_Block(ice, aroundEffect({_player}, 0.5))
 
 # Ninjutsu -土-
 local function kitNinjutsu_TSUCHI(player: player, l: location):
@@ -971,52 +1046,232 @@ local function kitNinjutsu_TSUCHI(player: player, l: location):
 		playSound("block.grass.break", 0.5, 1.2, loop-value)
 
 # Ninjutsu -雷-
+# 発動地点と周囲のランダムな地点を光らせ, 一定時間後にそれぞれへ雷を落とす (数値は options で変更)
 local function kitNinjutsu_RAI(player: player, loc: location):
-	sendTimeBossbar_GREEN({_player}, "Ninjutsu - 雷 -", 100)
-	strike lightning effect at {_loc}
-	loop all players in radius 5 around {_loc}:
-		kitCheckTeam(loop-player, {_player}, false) is true
-		add loop-player to {_hitplayers::*}
-		strike lightning effect at loop-player
-		kitDamage({_player}, loop-player, 2, "雷遁", true)
-		kitPalsy(loop-player, 100)
-		kitEffectDescription(loop-player, "§4❤2 §8& §e§l麻痺 §8& §5§l拘束")
-		sendTimeBossbar_RED(loop-player, "Ninjutsu - 雷 -", 100)
-	loop 100 times:
-		kitParticle_Ninjutsu_RAI_1(location 1 meters above {_loc})
-		loop {_hitplayers::*}:
-			kitParticle_Ninjutsu_RAI_2(loop-value-2)
-			set {_dis} to distance between {_loc} and loop-value-2
-			if {_dis} > 5:
-				kitParticle_Ninjutsu_RAI_3(loop-value-2, {_loc})
-				set {_vector} to setVector(location of loop-value-2, {_loc}, 0.3)
-				set velocity of loop-value-2 to {_vector}
+	# --- 雷を落とす地点の決定 (1つ目は発動地点) ---
+	set {_center} to kitNinjutsu_RAI_FindGround({_loc}, 0, 0)
+	set {_center} to {_loc} if {_center} is not set
+	loop {@rai-points} times:
+		set {_p} to kitNinjutsu_RAI_FindGround({_center}, {@rai-min-distance}, {@rai-max-distance})
+		continue if {_p} is not set  # 地面が見つからなかった地点は省略
+		add {_p} to {_points::*}
+
+	# --- 地点を光らせる ---
+	set {_delay} to max(round({@rai-delay} * 20), 1)
+	set {_marks::*} to {_center} and {_points::*}
+	kitParticle_Ninjutsu_RAI_Mark({_delay}, {_marks::*})
+	loop {_delay} times:
+		wait a tick
+	stop if {_player} is not online
+
+	# --- 発動地点への落雷 ---
+	kitParticle_Ninjutsu_RAI_Bolt({_center})
+	loop all players in radius {@rai-hit-radius} around {_center}:
+		set {_target} to loop-player
+		continue if {_hitted::%uuid of {_target}%} is set
+		continue if kitCheckTeam({_player}, {_target}, false) is false
+		set {_hitted::%uuid of {_target}%} to true
+		kitNinjutsu_RAI_HitEffect({_player}, {_target})
+	# 発動地点から各地点へ小さな稲妻が走る
+	if size of {_points::*} > 0:
+		playSound("block.beehive.work", 1, 2, {_center})
+	loop {_points::*}:
+		kitParticle_Ninjutsu_RAI_Spark({_center}, loop-value)
+	wait a tick
+
+	# --- 各地点への落雷 (1tick後に同時, パーティクルの雷) ---
+	loop {_points::*}:
+		set {_pt} to loop-value
+		kitParticle_Ninjutsu_RAI_ParticleBolt({_pt})
+		loop all players in radius {@rai-hit-radius} around {_pt}:
+			set {_target} to loop-player
+			continue if {_hitted::%uuid of {_target}%} is set
+			continue if kitCheckTeam({_player}, {_target}, false) is false
+			set {_hitted::%uuid of {_target}%} to true
+			kitNinjutsu_RAI_HitEffect({_player}, {_target})
+
+# 雷を落とす地面の地点を探す (水平距離 mindist~maxdist のランダムな地点, 見つからなければ選び直す)
+local function kitNinjutsu_RAI_FindGround(center: location, mindist: number, maxdist: number) :: location:
+	set {_range} to {@rai-search-up} + {@rai-search-down} + 1
+	loop {@rai-point-attempts} times:
+		set {_dist} to a random number between {_mindist} and {_maxdist}
+		set {_yaw} to a random number between 0 and 360
+		set {_x} to {_dist} * sin({_yaw})
+		set {_z} to {_dist} * cos({_yaw})
+		set {_check} to {_center} ~ vector({_x}, {@rai-search-up}, {_z})
+		# 上から順に, 足場になるブロック (その上が通り抜けられるブロック) を探す
+		loop {_range} times:
+			set {_b} to block at {_check}
+			if all:
+				{_b} is not passable
+				block above {_b} is passable
+			then:
+				set {_ground} to {_check}
+				set y of {_ground} to (y-coordinate of {_b}) + 1
+				return {_ground}
+			subtract 1 from y of {_check}
+
+local function kitNinjutsu_RAI_HitEffect(player: player, victim: player):
+	kitDamage({_player}, {_victim}, {@rai-damage}, "雷遁", true)
+	kitPalsy({_victim}, round({@rai-palsy-time} * 20))
+	kitEffectDescription({_victim}, "§4❤{@rai-damage} §8& §e§l麻痺")
+	kitParticle_Ninjutsu_RAI_Hit({_victim})
+
+local function kitParticle_Ninjutsu_RAI_Mark(ticks: number, marks: locations):  # 雷を落とす地点を光らせる演出 (1つ目が発動地点)
+	set {_colors::*} to {@rai-colors}
+	set {_center} to first element of {_marks::*}
+	playSound("block.respawn_anchor.charge", 1, 1.6, {_center})
+	set {_t} to 0
+	loop {_ticks} times:
+		add 1 to {_t}
+		for {_mark} in {_marks::*}:
+			set {_ml} to location 0.1 meters above {_mark}
+			# flash で地点を光らせる
+			if mod({_t}, 2) is 1:
+				set {_color} to random element out of {_colors::*}
+				spawnParticle_Color(Particle.FLASH, {_color}, {_ml})
+			# 当たり判定の範囲を示す回る輪
+			set {_k} to 0
+			loop 8 times:
+				add 1 to {_k}
+				set {_rad} to {_t} * 12 + 45 * {_k}
+				set {_el} to {_ml}
+				add {@rai-hit-radius} * sin({_rad}) to x of {_el}
+				add {@rai-hit-radius} * cos({_rad}) to z of {_el}
+				set {_color} to random element out of {_colors::*}
+				spawnParticle_Dust({_color}, 0.8, {_el})
+			# 地点から立ち上る電気
+			chance of 40%:
+				set {_el} to {_ml} ~ vector(a random number between -0.5 and 0.5, a random number between 0 and 1.5, a random number between -0.5 and 0.5)
+				spawnParticle(Particle.ELECTRIC_SPARK, {_el})
+		if mod({_t}, 5) is 0:
+			playSound("block.note_block.hat", 0.6, 1 + {_t} / {_ticks}, {_center})
 		wait a tick
 
-local function kitParticle_Ninjutsu_RAI_1(loc: location):
-	loop 36 times:
-		add 10 to {_rad}
-		set {_vec} to vector(5, 0, 0)
-		rotate {_vec} around y-axis by {_rad}
-		set {_el} to {_loc} ~ {_vec}
-		spawnParticle(enchanted_hit, {_el})
+local function kitParticle_Ninjutsu_RAI_Spark(from: location, to: location):  # 発動地点から各地点へ走る小さな稲妻
+	set {_colors::*} to {@rai-colors}
+	set {_a} to location 0.5 meters above {_from}
+	set {_b} to location 0.5 meters above {_to}
+	set {_len} to distance between {_a} and {_b}
+	stop if {_len} < 0.1
+	set {_vec} to setVector({_a}, {_b}, 0)
+	set {_n} to max(ceil({_len} / 0.6), 2)  # 折れ曲がる回数
+	set {_prev} to {_a}
+	set {_k} to 0
+	loop {_n} times:
+		add 1 to {_k}
+		set {_f} to {_k} / {_n}
+		set {_node} to {_a} ~ ({_vec} * vector({_f}, {_f}, {_f}))
+		if {_k} < {_n}:
+			set {_node} to {_node} ~ randomVector(0.3)  # ジグザグにずらす (終点はずらさない)
+		# 前の折れ目からこの折れ目までを dust でつなぐ
+		set {_sl} to distance between {_prev} and {_node}
+		set {_seg} to setVector({_prev}, {_node}, 0)
+		set {_m} to max(ceil({_sl} / 0.15), 1)
+		set {_j} to 0
+		loop {_m} times:
+			add 1 to {_j}
+			set {_g} to {_j} / {_m}
+			set {_el} to {_prev} ~ ({_seg} * vector({_g}, {_g}, {_g}))
+			set {_color} to random element out of {_colors::*}
+			spawnParticle_Dust({_color}, 0.6, {_el})
+		spawnParticle(Particle.ELECTRIC_SPARK, {_node})
+		set {_prev} to {_node}
 
-local function kitParticle_Ninjutsu_RAI_2(player: player):
-	set {_baseloc} to location of {_player}
-	add 1 to y of {_baseloc}
-	loop 4 times:
-		add 90 to {_rad}
-		set {_vec} to vector(0.5, 0, 0)
-		rotate {_vec} around y-axis by {_rad}
-		set {_el} to {_baseloc} ~ {_vec}
-		spawnParticle(enchanted_hit, {_el})
+local function kitParticle_Ninjutsu_RAI_Bolt(loc: location):  # 発動地点への落雷 (雷自体はダメージ・着火なしの演出用, 音はバニラの雷鳴)
+	{_loc}.getWorld().strikeLightningEffect({_loc})
+	kitParticle_Ninjutsu_RAI_Impact({_loc})
 
-local function kitParticle_Ninjutsu_RAI_3(toplayer: player, fromloc: location):
-	playSound("block.beehive.work", 1, 2, {_toplayer})
-	set {_vector} to setVector({_fromloc}, location 1 meter above {_toplayer})
-	set {_baseloc} to {_fromloc}
-	set yaw of {_baseloc} to yaw of {_vector}
-	set pitch of {_baseloc} to pitch of {_vector}
-	loop 50 times:
-		set {_el} to location 0.1 * loop-number meters in front of {_baseloc}
-		spawnParticle_Dust(rgb(215, 207, 58), 0.5, {_el})
+local function kitParticle_Ninjutsu_RAI_ParticleBolt(loc: location):  # 発動地点以外の地点への落雷 (パーティクルで描く雷)
+	playSound("entity.firework_rocket.blast", {@rai-bolt-volume}, 0.6, {_loc})
+	playSound("entity.firework_rocket.twinkle", {@rai-bolt-volume} * 0.6, 1.6, {_loc})
+	kitParticle_Ninjutsu_RAI_Impact({_loc})
+	# 上空から着弾地点まで, 折れ目の位置を決める (最後の折れ目は着弾地点)
+	set {_n} to max(ceil({@rai-bolt-height} / {@rai-bolt-step}), 2)
+	set {_k} to 0
+	set {_count} to {_n} + 1
+	loop {_count} times:
+		set {_h} to {@rai-bolt-height} * (1 - {_k} / {_n}) + 0.1
+		set {_node} to location {_h} meters above {_loc}
+		if {_k} < {_n}:
+			set {_node} to {_node} ~ vector(a random number between -{@rai-bolt-width} and {@rai-bolt-width}, 0, a random number between -{@rai-bolt-width} and {@rai-bolt-width})
+		set {_nodes::%{_k}%} to {_node}
+		add 1 to {_k}
+	# 枝分かれの位置を決める (幹の途中の折れ目から斜め下へ伸びる)
+	set {_bn} to 0
+	if {_n} >= 4:
+		loop {@rai-bolt-branches} times:
+			set {_max} to {_n} - 2
+			set {_idx} to a random integer between 1 and {_max}
+			set {_start} to {_nodes::%{_idx}%}
+			set {_yaw} to a random number between 0 and 360
+			set {_bnode} to {_start}
+			loop 3 times:
+				set {_bx} to {@rai-bolt-step} * 0.7 * sin({_yaw} + a random number between -30 and 30)
+				set {_bz} to {@rai-bolt-step} * 0.7 * cos({_yaw} + a random number between -30 and 30)
+				set {_next} to {_bnode} ~ vector({_bx}, -{@rai-bolt-step} * 0.8, {_bz})
+				add 1 to {_bn}
+				set {_bfrom::%{_bn}%} to {_bnode}
+				set {_bto::%{_bn}%} to {_next}
+				set {_bnode} to {_next}
+	# 描画 (2tick後にもう一度描いて雷のちらつきを出す)
+	loop 2 times:
+		set {_k} to 0
+		loop {_n} times:
+			set {_a} to {_nodes::%{_k}%}
+			add 1 to {_k}
+			set {_b} to {_nodes::%{_k}%}
+			kitParticle_Ninjutsu_RAI_BoltLine({_a}, {_b}, 1.2)
+			spawnParticle(end_rod, {_b})
+		set {_j} to 0
+		loop {_bn} times:
+			add 1 to {_j}
+			kitParticle_Ninjutsu_RAI_BoltLine({_bfrom::%{_j}%}, {_bto::%{_j}%}, 0.7)
+		wait 2 ticks
+
+local function kitParticle_Ninjutsu_RAI_BoltLine(from: location, to: location, size: number):  # パーティクルの雷の1区間 (白基準, 薄い黄をアクセント)
+	set {_colors::*} to {@rai-bolt-colors}
+	set {_accents::*} to {@rai-bolt-accent-colors}
+	set {_len} to distance between {_from} and {_to}
+	stop if {_len} < 0.05
+	set {_vec} to setVector({_from}, {_to}, 0)
+	set {_m} to max(ceil({_len} / 0.12), 1)
+	set {_j} to 0
+	loop {_m} times:
+		add 1 to {_j}
+		set {_g} to {_j} / {_m}
+		set {_el} to {_from} ~ ({_vec} * vector({_g}, {_g}, {_g}))
+		set {_color} to random element out of {_colors::*}
+		chance of {@rai-bolt-accent-chance}%:
+			set {_color} to random element out of {_accents::*}
+		spawnParticle_Dust({_color}, {_size}, {_el})
+
+local function kitParticle_Ninjutsu_RAI_Impact(loc: location):  # 着弾地点の演出
+	playSound("item.trident.thunder", 1, 1.65, {_loc})
+
+	set {_colors::*} to {@rai-colors}
+	set {_ml} to location 0.2 meters above {_loc}
+	set {_color} to random element out of {_colors::*}
+	spawnParticle_Color(Particle.FLASH, {_color}, {_ml})
+	# 着弾点から飛び散る電気
+	loop 15 times:
+		spawnParticle_Vector(Particle.ELECTRIC_SPARK, randomVector(1), 0.4, {_ml})
+	# 当たり判定の範囲に広がる輪
+	set {_k} to 0
+	loop 16 times:
+		add 1 to {_k}
+		set {_rad} to 22.5 * {_k}
+		set {_el} to {_ml}
+		add {@rai-hit-radius} * sin({_rad}) to x of {_el}
+		add {@rai-hit-radius} * cos({_rad}) to z of {_el}
+		set {_color} to random element out of {_colors::*}
+		spawnParticle_Dust({_color}, 1.2, {_el})
+
+local function kitParticle_Ninjutsu_RAI_Hit(entity: entity):  # 雷が当たった敵の演出
+	set {_colors::*} to {@rai-colors}
+	playSound("entity.bee.sting", 0.8, 1.5, {_entity})
+	loop 10 times:
+		set {_color} to random element out of {_colors::*}
+		spawnParticle_Dust({_color}, 1, aroundEffect({_entity}, 0.6))
+	loop 6 times:
+		spawnParticle_Vector(Particle.ELECTRIC_SPARK, randomVector(1), 0.3, location 1 meter above {_entity})
