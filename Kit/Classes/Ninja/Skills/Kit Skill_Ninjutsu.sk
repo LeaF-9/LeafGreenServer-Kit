@@ -59,6 +59,24 @@ options:
 	moku-link-step: 0.15  # 螺旋の粒の間隔 (m)
 	moku-link-dust-chance: 50  # 螺旋の周辺にfalling_dustを散らす確率 (%, 粒ごと)
 
+	# --- Ninjutsu -火- ---
+	# 効果
+	hono-bursts: 3  # 火の粉をばら撒く回数 (1回目は発動直後)
+	hono-burst-interval: 0.5  # 火の粉をばら撒く間隔 (秒)
+	hono-spark-min: 10  # 1回にばら撒く火の粉の最小個数
+	hono-spark-max: 20  # 1回にばら撒く火の粉の最大個数
+	hono-height: 1  # 火の粉の発射位置 (発動者の足元からの高さ m)
+	hono-min-distance: 1  # 火の粉が飛ぶ最小距離 (着地点までの水平距離の目安 m)
+	hono-max-distance: 10  # 火の粉が飛ぶ最大距離 (着地点までの水平距離の目安 m)
+	hono-min-arc: 0.25  # 火の粉の放物線の頂点の最小の高さ (発射位置から m)
+	hono-max-arc: 3  # 火の粉の放物線の頂点の最大の高さ (発射位置から m)
+	hono-damage: 1  # 火の粉1個ごとのダメージ (❤)
+	hono-fire-time: 5  # 火の粉に当たった敵の炎上時間 (秒)
+	hono-spark-lifetime: 3  # 着地しなかった火の粉を消すまでの時間 (秒)
+	hono-spark-data: "ninjutsu-hono-spark"  # 火遁の火の粉を識別するPersistentDataのキー
+	# 演出
+	hono-colors: rgb(255, 69, 0), rgb(255, 110, 20), rgb(255, 150, 30), rgb(230, 40, 20) and rgb(190, 25, 10)  # 色パレット (赤〜橙)
+
 import:
 	org.bukkit.event.entity.EntityDamageByEntityEvent
 
@@ -105,7 +123,7 @@ function kitEffect_Ninjutsu_LeftClick(player: player):
 			else if {_nin} is "L - R - L":
 				set {_player}'s tool to lime dye named "§5Ninjutsu §9[§2木§9]" with lore "§f生命力を奪う木遁の術", "§5§m------------------------------", "§f[§d§l効果§f]", "§6§l忍術", "", "§3右クリック§7:", "§8- §e草の刃§7を§d{@moku-blades}方向§7に§6§l発射", "§8- §e草の刃§7は§d{@moku-distance}m先§7で§b{@moku-stay-time}秒§7留まり§2自身§7の元へ§6§l帰還", "§8- §dヒットした§4敵§7に§4❤{@moku-damage}§c§lダメージ§7と§2毒§7を§6§l付与 §b{@moku-poison-time}秒" and "§8- §3ヒット時§7,§2自身§7を§a❤{@moku-heal}§6§l回復"
 			else if {_nin} is "R - L - L":
-				set {_player}'s tool to red dye named "§5Ninjutsu §9[§4火§9]" with lore "§f周辺を燃やす火遁の術", "§5§m------------------------------", "§f[§d§l効果§f]", "§6§l忍術", "", "§3右クリック§7:", "§8- §d周辺5m§cの§4敵§7に§4❤2§c§lダメージ", "§8- §d周辺5m§7に§e炎上フィールド§7を§6§l展開 §b5秒" and "§8- §dフィールド内§cの§4敵§7を§6§l着火 §b5秒"
+				set {_player}'s tool to red dye named "§5Ninjutsu §9[§4火§9]" with lore "§f周辺を燃やす火遁の術", "§5§m------------------------------", "§f[§d§l効果§f]", "§6§l忍術", "", "§3右クリック§7:", "§8- §2自身§7の周囲に§e火の粉§7を§6§lばら撒く §d{@hono-bursts}回", "§8- §b{@hono-burst-interval}秒おき§7に§d{@hono-spark-min}~{@hono-spark-max}個§7を§d{@hono-min-distance}~{@hono-max-distance}m§7先へ§6§l飛散" and "§8- §e火の粉§7に当たった§4敵§7に§4❤{@hono-damage}§c§lダメージ§7と§6§l着火 §b{@hono-fire-time}秒"
 			else if {_nin} is "R - R - L":
 				set {_player}'s tool to orange dye named "§5Ninjutsu §9[§6土§9]" with lore "§f逃げ場を抑える土遁の術", "§5§m------------------------------", "§f[§d§l効果§f]", "§6§l忍術", "", "§3右クリック§7:", "§8- §d半径5m§7の§e土壁§7を§6§l設置" and "§8- §2自身§7と§d周辺5m§§2の味方§7に§a耐性 I§7を§6§l付与 §b5秒"
 
@@ -677,71 +695,139 @@ local function kitNinjutsu_MIZU(player: player, l: location):
 	# -----------------------
 
 # Ninjutsu -火-
+# 発動直後から一定間隔で, 発動者の現在地点から周囲へ着火した火の粉 (snowball) をばら撒く (数値は options で変更)
 local function kitNinjutsu_HONO(player: player, loc: location):
-	playSound("entity.ghast.shoot", 1, 1, {_player})
-	sendTimeBossbar_GREEN({_player}, "Ninjutsu - 火 -", 100)
-	applyEffect({_player}, fire resistance, 1, 100)
-	kitParticle_Ninjutsu_HONO_1({_loc})
-	loop all entities in radius 5 around {_loc}:
-		kitCheckTeam({_player}, loop-entity, false) is true
-		kitDamage({_player}, loop-entity, 2, "火遁")
-	loop all blocks in radius 5 around {_loc}:
-		distance between {_loc} and loop-block >= 4
-		loop-block is air
-		block below loop-block is not passable
-		set {_lb::%location of loop-block%} to location of loop-block
-		set loop-block to fire
-		add location of loop-block to {Block.%{_player}%::*}
-	loop 100 times:
-		loop all entities in radius 5 around {_loc}:
-			kitCheckTeam(loop-entity, {_player}, false) is true
-			if getFireTick(loop-entity) is 0:
-				playSound("block.campfire.crackle", 1, 1, loop-entity)
-				setFireTick(loop-entity, 100)
-				kitEffectDescription(loop-entity, "§4§l着火")
-				sendTimeBossbar_RED(loop-entity, "Ninjutsu - 火 -", 100)
-			kitParticle_Ninjutsu_HONO_2(location of loop-entity)
-		chance of 10%:
-			playSound("block.furnace.fire_crackle", 1, 1.25, {_loc})
-		wait a tick
-	loop {_lb::*}:
-		if block at loop-value is not air:
-			set block at loop-value to air
-		remove loop-value from {Block.%{_player}%::*}
-	extinguishFireTick({_player})
+	set {_interval} to max(round({@hono-burst-interval} * 20), 1)
+	loop {@hono-bursts} times:
+		stop if {_player} is not online
+		set {_burst} to loop-number
+		set {_from} to location {@hono-height} meters above {_player}  # 毎回その時点の現在地点から発射
+		kitParticle_Ninjutsu_HONO_Burst({_from})
+		set {_count} to a random integer between {@hono-spark-min} and {@hono-spark-max}
+		loop {_count} times:
+			kitNinjutsu_HONO_Spark({_player}, {_from})
+		if {_burst} < {@hono-bursts}:
+			loop {_interval} times:
+				wait a tick
 
-local function kitParticle_Ninjutsu_HONO_1(baseloc: location):
-	set pitch of {_baseloc} to 0
-	loop 30 times:
-		set {_dl} to {_baseloc}
-		set yaw of {_dl} to a random number between 0 and 360
-		set {_v} to setVector({_dl}, location 1 meter in front of {_dl})
-		spawnParticle_Vector(flame, {_v}, 0.75, {_dl})
-	set {_baserad} to 0
-	loop 100 times:  # 5秒間
-		set {_y} to 0
-		set {_rad} to {_baserad}
-		loop 5 times:  # 上3m(0.6mおき)
-			set {_elbase} to {_baseloc}
-			add 0.6 to {_y}
-			loop 8 times:  # 回転
-				add 45 to {_rad}
-				set {_vec} to vector(5, {_y}, 0)
-				set {_el} to {_elbase} ~ {_vec}
-				chance of 10%:
-					spawnParticle(flame, {_el})
-			add 10 to {_rad}
-		add 10 to {_baserad}
-		wait a tick
+# 火の粉1個 (ランダムな方向へ放物線を描き, 1~5m 先あたりに着地するよう初速を計算)
+local function kitNinjutsu_HONO_Spark(player: player, from: location):
+	set {_g} to 0.03  # snowballの重力加速度 (ブロック/tick^2)
+	set {_drag} to 0.99  # snowballの空気抵抗 (1tickごとの速度の減衰率)
+	# 上向きの初速: 放物線の頂点の高さから計算
+	set {_arc} to a random number between {@hono-min-arc} and {@hono-max-arc}
+	set {_vy} to sqrt(2 * {_g} * {_arc})
+	# 滞空時間 (tick): 発射位置から足元の高さまで落ちるまで
+	set {_t} to ({_vy} + sqrt({_vy} ^ 2 + 2 * {_g} * {@hono-height})) / {_g}
+	set {_t} to max({_t}, 1)
+	# 水平方向の初速: 滞空時間中に目標の距離を進むよう計算 (空気抵抗を考慮)
+	set {_dist} to a random number between {@hono-min-distance} and {@hono-max-distance}
+	set {_vh} to {_dist} * (1 - {_drag}) / (1 - {_drag} ^ {_t})
+	set {_yaw} to a random number between 0 and 360
+	set {_vx} to {_vh} * sin({_yaw})
+	set {_vz} to {_vh} * cos({_yaw})
+	set {_velocity} to vector({_vx}, {_vy}, {_vz})
 
-local function kitParticle_Ninjutsu_HONO_2(loc: location):
-	set pitch of {_loc} to 0
-	loop 5 times:
-		set {_el} to {_loc}
-		set yaw of {_el} to a random number between 0 and 360
-		subtract a random number between -90 and 0 from pitch of {_el}
-		set {_v} to setVector({_el}, location 1 meters in front of {_el})
-		spawnParticle_Vector(flame, {_v}, 0.1, {_el})
+	shoot a snowball from {_from} at speed 1
+	set {_proj} to shot snowball
+	set item of {_proj} to fire charge
+	setShooter({_proj}, {_player})
+	setPersistentData({_proj}, {@hono-spark-data}, true)
+	set velocity of {_proj} to {_velocity}
+	{_proj}.setFireTicks(1000000)  # 着火状態
+	kitParticle_Ninjutsu_HONO_Trail({_proj})
+
+# 火の粉のダメージ処理 (火の粉1個ごとに固定ダメージ + 炎上)
+on damage with priority LOW:
+	damage was caused by projectile
+	projectile is a snowball
+	getPersistentData(projectile, {@hono-spark-data}) is true
+	set {_attacker} to getShooter(projectile)
+	stop if {_attacker} is not set
+	set {_victim} to victim
+	if kitCheckTeam({_victim}, {_attacker}, false) is false:
+		cancel event  # 敵以外 (自分・味方) には無効
+		stop
+
+	setDamageModification_SET({_victim}, {@hono-damage})
+	set {_firetick} to round({@hono-fire-time} * 20)
+	setFireTick({_victim}, {_firetick})
+	LastKiller({_victim}, {_attacker})
+	if checkEntityType({_victim}, player) is true:
+		kitEffectDescription({_victim}, "§4❤{@hono-damage} §7& §6§l着火")
+		sendTimeBossbar_RED({_victim}, "Ninjutsu - 火 -", {_firetick})
+	kitParticle_Ninjutsu_HONO_Hit({_victim})
+
+# 火の粉の着地演出
+on projectile hit:
+	projectile is a snowball
+	getPersistentData(projectile, {@hono-spark-data}) is true
+	kitParticle_Ninjutsu_HONO_Land(location of projectile)
+
+local function kitParticle_Ninjutsu_HONO_Burst(loc: location):  # 火の粉をばら撒く瞬間の演出
+	set {_colors::*} to {@hono-colors}
+	playSound("entity.blaze.shoot", 1, 0.8, {_loc})
+	playSound("item.firecharge.use", 1, 1.2, {_loc})
+	# 発射位置から外側へ広がる炎
+	loop 24 times:
+		spawnParticle_Vector(flame, randomVector(1), 0.25, {_loc})
+	# 発射位置を包む赤〜橙の火花
+	loop 16 times:
+		set {_el} to {_loc} ~ randomVector(a random number between 0.3 and 1.2)
+		set {_color} to random element out of {_colors::*}
+		spawnParticle_Dust({_color}, 1.2, {_el})
+	loop 6 times:
+		spawnParticle(lava, {_loc})
+
+local function kitParticle_Ninjutsu_HONO_Trail(proj: entity):  # 火の粉の軌跡 (毎tick)
+	set {_colors::*} to {@hono-colors}
+	set {_life} to max(round({@hono-spark-lifetime} * 20), 1)
+	set {_prev} to location of {_proj}
+	loop {_life} times:
+		wait a tick
+		stop if {_proj}.isValid() is false
+		set {_now} to location of {_proj}
+		# 前のtickの位置との中間にも flame を置いて軌跡をつなげる
+		# set {_mid} to {_now}
+		# set x of {_mid} to (x of {_prev} + x of {_now}) / 2
+		# set y of {_mid} to (y of {_prev} + y of {_now}) / 2
+		# set z of {_mid} to (z of {_prev} + z of {_now}) / 2
+		# spawnParticle(flame, {_mid})
+		spawnParticle(flame, {_now})
+		chance of 20%:
+			spawnParticle(lava, {_now})
+		chance of 30%:
+			set {_color} to random element out of {_colors::*}
+			spawnParticle_Dust({_color}, 1.5, {_now})
+		set {_prev} to {_now}
+	# 寿命までに着地しなかった火の粉を消す
+	if {_proj}.isValid() is true:
+		kitParticle_Ninjutsu_HONO_Land(location of {_proj})
+		{_proj}.remove()
+
+local function kitParticle_Ninjutsu_HONO_Hit(entity: entity):  # 火の粉が敵に当たった時の演出
+	set {_colors::*} to {@hono-colors}
+	set {_center} to location 1 meter above {_entity}
+	playSound("item.flintandsteel.use", 0.8, 1.2, {_entity})
+	playSound("entity.generic.burn", 0.5, 1.5, {_entity})
+	loop 8 times:
+		set {_el} to {_center} ~ randomVector(a random number between 0.3 and 0.7)
+		set {_color} to random element out of {_colors::*}
+		spawnParticle_Dust({_color}, 1, {_el})
+	loop 4 times:
+		spawnParticle_Vector(flame, randomVector(1), 0.08, {_center})
+
+local function kitParticle_Ninjutsu_HONO_Land(loc: location):  # 火の粉の着地演出
+	set {_colors::*} to {@hono-colors}
+	loop 3 times:
+		spawnParticle_Vector(flame, randomVector(1), 0.05, {_loc})
+	spawnParticle(smoke, {_loc})
+	set {_color} to random element out of {_colors::*}
+	spawnParticle_Dust({_color}, 1, {_loc})
+	chance of 50%:
+		spawnParticle(lava, {_loc})
+	chance of 15%:
+		playSound("block.fire.extinguish", 0.3, 1.8, {_loc})
 
 # Ninjutsu -氷-
 local function kitNinjutsu_HYOU(player: player, loc: location):
