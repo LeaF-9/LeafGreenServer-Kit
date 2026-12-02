@@ -88,11 +88,12 @@ options:
 	# --- Ninjutsu -雷- ---
 	# 効果
 	rai-points: 5  # 発動地点以外に雷を落とす地点の数
-	rai-min-distance: 1  # 雷を落とす地点の発動地点からの最小距離 (水平 m)
+	rai-min-distance: 3  # 雷を落とす地点の発動地点からの最小距離 (水平 m)
 	rai-max-distance: 7  # 雷を落とす地点の発動地点からの最大距離 (水平 m)
 	rai-search-up: 3  # 地面を探す範囲 (発動地点の高さから上 m)
 	rai-search-down: 5  # 地面を探す範囲 (発動地点の高さから下 m)
-	rai-point-attempts: 10  # 地面が見つからなかった時に地点を選び直す回数
+	rai-point-attempts: 10  # 地面が見つからなかった時に地点を選び直す回数 (方向はそのまま, 距離とずれを変えて選び直す)
+	rai-direction-jitter: 15  # 雷を落とす地点の方向のずれ (等間隔の方向から ±度)
 	rai-delay: 1  # 地点を光らせてから雷を落とすまでの時間 (秒)
 	rai-hit-radius: 2  # 雷の当たり判定の半径 (着弾地点から m)
 	rai-damage: 2  # 雷のダメージ (固定❤, 同じ敵へは発動1回につき1回)
@@ -203,7 +204,7 @@ function kitEffect_Ninjutsu(player: player):
 			else if {_nin} is "R - L - R":
 				set {_player}'s tool to cyan dye named "§5Ninjutsu §9[§3氷§9]" with lore "§f動きを固める氷遁の術", "§5§m------------------------------", "§f[§d§l効果§f]", "§6§l忍術", "", "§3右クリック§7:" and "§8- §b{@hyou-charge}秒後§7,§d周辺{@hyou-radius}m§cの§4敵§7に§6§l凍結効果 §b{@hyou-freeze-time}秒"
 			else if {_nin} is "R - R - R":
-				set {_player}'s tool to yellow dye named "§5Ninjutsu §9[§e雷§9]" with lore "§f痺れを与える雷遁の術", "§5§m------------------------------", "§f[§d§l効果§f]", "§6§l忍術", "", "§3右クリック§7:", "§8- §2自身§7の地点と§d周囲{@rai-max-distance}m内§7の§d{@rai-points}地点§7を§6§l光らせる", "§8- §b{@rai-delay}秒後§7,光った地点に§e雷§7を§6§l落とす" and "§8- §e雷§7の§d周囲{@rai-hit-radius}m§cの§4敵§7に§e固定§4❤{@rai-damage}§c§lダメージ§7と§6§l麻痺効果 §b{@rai-palsy-time}秒"
+				set {_player}'s tool to yellow dye named "§5Ninjutsu §9[§e雷§9]" with lore "§f痺れを与える雷遁の術", "§5§m------------------------------", "§f[§d§l効果§f]", "§6§l忍術", "", "§3右クリック§7:", "§8- §2自身§7の地点と§d{@rai-points}方向§7に散らばる§d{@rai-min-distance}~{@rai-max-distance}m先§7の地点を§6§l光らせる", "§8- §b{@rai-delay}秒後§7,光った地点に§e雷§7を§6§l落とす" and "§8- §e雷§7の§d周囲{@rai-hit-radius}m§cの§4敵§7に§e固定§4❤{@rai-damage}§c§lダメージ§7と§6§l麻痺効果 §b{@rai-palsy-time}秒"
 
 on rightclick:
 	set {_tool} to player's tool
@@ -1049,10 +1050,16 @@ local function kitNinjutsu_TSUCHI(player: player, l: location):
 # 発動地点と周囲のランダムな地点を光らせ, 一定時間後にそれぞれへ雷を落とす (数値は options で変更)
 local function kitNinjutsu_RAI(player: player, loc: location):
 	# --- 雷を落とす地点の決定 (1つ目は発動地点) ---
-	set {_center} to kitNinjutsu_RAI_FindGround({_loc}, 0, 0)
+	set {_center} to kitNinjutsu_RAI_FindGround({_loc}, 0, 0, 0, 0)
 	set {_center} to {_loc} if {_center} is not set
+	# 発動地点を中心に等間隔の方向へ散らばらせる (全体の向きは毎回ランダム, 各方向は少しずらす)
+	set {_base} to a random number between 0 and 360
+	set {_step} to 360 / {@rai-points}
+	set {_i} to 0
 	loop {@rai-points} times:
-		set {_p} to kitNinjutsu_RAI_FindGround({_center}, {@rai-min-distance}, {@rai-max-distance})
+		set {_dir} to {_base} + {_step} * {_i}
+		add 1 to {_i}
+		set {_p} to kitNinjutsu_RAI_FindGround({_center}, {@rai-min-distance}, {@rai-max-distance}, {_dir}, {@rai-direction-jitter})
 		continue if {_p} is not set  # 地面が見つからなかった地点は省略
 		add {_p} to {_points::*}
 
@@ -1091,11 +1098,11 @@ local function kitNinjutsu_RAI(player: player, loc: location):
 			kitNinjutsu_RAI_HitEffect({_player}, {_target})
 
 # 雷を落とす地面の地点を探す (水平距離 mindist~maxdist のランダムな地点, 見つからなければ選び直す)
-local function kitNinjutsu_RAI_FindGround(center: location, mindist: number, maxdist: number) :: location:
+local function kitNinjutsu_RAI_FindGround(center: location, mindist: number, maxdist: number, dir: number, jitter: number) :: location:
 	set {_range} to {@rai-search-up} + {@rai-search-down} + 1
 	loop {@rai-point-attempts} times:
 		set {_dist} to a random number between {_mindist} and {_maxdist}
-		set {_yaw} to a random number between 0 and 360
+		set {_yaw} to {_dir} + (a random number between -1 and 1) * {_jitter}  # 指定の方向から ±jitter 度ずらす
 		set {_x} to {_dist} * sin({_yaw})
 		set {_z} to {_dist} * cos({_yaw})
 		set {_check} to {_center} ~ vector({_x}, {@rai-search-up}, {_z})
