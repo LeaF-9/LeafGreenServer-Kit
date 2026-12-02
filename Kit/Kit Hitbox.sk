@@ -117,35 +117,18 @@ function checkHitting_Sphere(entity: entity, loc: location, radius: number) :: b
 	set {_sphere.y} to y of {_loc}
 	set {_sphere.z} to z of {_loc}
 
-	# 直方体の中心座標とサイズ
+	# 被弾判定 (直方体)
 	set {_BoundingBox} to {_entity}.getBoundingBox()
-	set {_vec.min} to {_BoundingBox}.getMin()
-	set {_vec.max} to {_BoundingBox}.getMax()
 
-	# 直方体の各頂点を計算
-	set {_world} to world of {_loc}
-	set {_vertices::1} to location((x of {_vec.min}), (y of {_vec.min}), (z of {_vec.min}), {_world})
-	set {_vertices::2} to location((x of {_vec.min}), (y of {_vec.min}), (z of {_vec.max}), {_world})
-	set {_vertices::3} to location((x of {_vec.max}), (y of {_vec.min}), (z of {_vec.min}), {_world})
-	set {_vertices::4} to location((x of {_vec.max}), (y of {_vec.min}), (z of {_vec.max}), {_world})
-	set {_vertices::5} to location((x of {_vec.min}), (y of {_vec.max}), (z of {_vec.min}), {_world})
-	set {_vertices::6} to location((x of {_vec.min}), (y of {_vec.max}), (z of {_vec.max}), {_world})
-	set {_vertices::7} to location((x of {_vec.max}), (y of {_vec.max}), (z of {_vec.min}), {_world})
-	set {_vertices::8} to location((x of {_vec.max}), (y of {_vec.max}), (z of {_vec.max}), {_world})
+	# 直方体の中で球体の中心に最も近い点を求める (中心が直方体の内側ならその点自身)
+	# ※頂点だけで判定すると, 球体が直方体の面の中ほど (体の中央の高さ等) に触れても当たらないため
+	set {_near.x} to min(max({_sphere.x}, {_BoundingBox}.getMinX()), {_BoundingBox}.getMaxX())
+	set {_near.y} to min(max({_sphere.y}, {_BoundingBox}.getMinY()), {_BoundingBox}.getMaxY())
+	set {_near.z} to min(max({_sphere.z}, {_BoundingBox}.getMinZ()), {_BoundingBox}.getMaxZ())
 
-	# 当たり判定の計算
-	set {_hit} to false
-	set {_ln} to 0
-	loop 8 times:
-		continue if {_hit} is true
-		add 1 to {_ln}
-		set {_vx} to x of {_vertices::%{_ln}%}
-		set {_vy} to y of {_vertices::%{_ln}%}
-		set {_vz} to z of {_vertices::%{_ln}%}
-		# 距離計算
-		set {_dis} to (({_vx} - {_sphere.x}) ^ 2) + (({_vy} - {_sphere.y}) ^ 2) + (({_vz} - {_sphere.z}) ^ 2)
-		set {_distance} to sqrt({_dis})
-		if {_distance} <= {_radius}:
-			set {_hit} to true
-	
-	return {_hit}
+	# 当たり判定の計算 (最も近い点までの距離が半径以内ならヒット)
+	set {_dis} to (({_near.x} - {_sphere.x}) ^ 2) + (({_near.y} - {_sphere.y}) ^ 2) + (({_near.z} - {_sphere.z}) ^ 2)
+	set {_distance} to sqrt({_dis})
+	if {_distance} <= {_radius}:
+		return true
+	return false
