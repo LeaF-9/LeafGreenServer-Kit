@@ -1,6 +1,7 @@
 # Makibishi
 
 function kitEffect_Makibishi(player: player):
+	setKitStats({_player}, "Makibishi-Used", true)
 	subtract 1 from item amount of tool of {_player}
 	kitMsg({_player}, "<##a0522d>撒菱をばら撒きます...")
 	playSound("item.bundle.insert", 1, 1.5, {_player})
@@ -69,3 +70,16 @@ function kitEffect_Makibishi(player: player):
 			kitMsg({_player}, "§2撒菱は飛んでいってしまった...")
 	else:
 		kitMsg({_player}, "§c撒菱が展開前に解除されてしまった!")
+
+on death of player:
+	set {_killer} to getLastKiller(victim)
+	set {_class} to getKitClass({_killer})
+	{_class} is "Ninja"
+	set {_makibishi} to kitSkillItem("Ninja", 7)
+	set {_makibishi} to kitItemTagChanger({_makibishi}, "Ninja", "Skill", 7)
+	set {_makibishi} to {_makibishi}.asQuantity(3)
+	if any:
+		getKitStats({_killer}, "Makibishi-Used") is true
+		{_killer}.getInventory().containsAtLeast({_makibishi}, 1)
+	then:
+		give {_makibishi} to {_killer}'s inventory
