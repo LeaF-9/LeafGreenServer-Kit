@@ -1,0 +1,181 @@
+# Weapon-Name: Lockpicker
+
+options:
+	weapon-name: "Lockpicker"
+
+	# 突進 (dash-tick × dash-power ≒ 突進距離m)
+	dash-tick: 5
+	dash-power: 1
+
+	# ヒット
+	hit-radius: 1.5
+	effect-damage: 2
+	palsy-tick: 60
+
+
+
+function kitEffect_Lockpicker_LeftClick(player: player, event: object):
+	stop if {_player} is not sneaking
+
+	nameItemCT({_player}, {@weapon-name})
+	effectDash({_player})
+
+local function effectDash(player: player):
+	set {_vector} to setDashVector({_player})
+	soundDash({_player})
+	particleDash({_player})
+
+	loop {@dash-tick} times:
+		stop if kitCheckAlive({_player}) is false
+		set velocity of {_player} to {_vector}
+		particleTrail({_player})
+		wait a tick
+
+		# 最初にヒットした1体のみ → 突進停止
+		set {_target} to searchTarget({_player})
+		continue if {_target} is not set
+		set velocity of {_player} to vector(0, 0, 0)
+		effectHit({_player}, {_target}, {_vector})
+		stop
+
+	set velocity of {_player} to vector(0, 0, 0)
+	soundMiss({_player})
+
+local function effectHit(player: player, target: entity, direction: vector):
+	soundHit({_target})
+	particleHit({_target}, {_direction})
+	kitDamage({_player}, {_target}, {@effect-damage}, "解錠", true)
+
+	# 麻痺はプレイヤーのみ
+	stop if checkEntityType({_target}, player) is false
+	kitEffectDescription({_target}, "§4❤{@effect-damage} §8& §e§l麻痺")
+	kitPalsy({_target}, {@palsy-tick})
+
+# 水平方向の突進ベクトル
+local function setDashVector(player: player) :: vector:
+	set {_loc} to location of {_player}
+	set pitch of {_loc} to 0
+	set {_vector} to {_loc}.getDirection().normalize()
+	set {_vector} to {_vector} * vector({@dash-power}, {@dash-power}, {@dash-power})
+	return {_vector}
+
+# 範囲内で最も近い敵を1体返す
+local function searchTarget(player: player) :: entity:
+	set {_baseloc} to location 1 meter above {_player}
+	loop all entities in radius {@hit-radius} around {_baseloc}:
+		kitCheckTeam({_player}, loop-entity, false, true) is true
+		kitCheckAlive(loop-entity) is true
+
+		set {_distance} to distance between {_baseloc} and (location 1 meter above loop-entity)
+		if {_target} is set:
+			continue if {_distance} >= {_nearest}
+		set {_target} to loop-entity
+		set {_nearest} to {_distance}
+	return {_target}
+
+
+
+local function colorsKey() :: colors:
+	add rgb(204, 185, 100) to {_colors::*}
+	add rgb(230, 206, 120) to {_colors::*}
+	add rgb(186, 156, 72) to {_colors::*}
+	add rgb(242, 224, 150) to {_colors::*}
+	add rgb(168, 136, 58) to {_colors::*}
+	return {_colors::*}
+
+local function particleDash(player: player):
+	set {_colors::*} to colorsKey()
+	set {_baseloc} to location 0.2 meters above {_player}
+
+	set {_circle} to 12
+	set {_addrad} to 360 / {_circle}
+	loop {_circle} times:
+		set {_v} to vector(0.6, 0, 0)
+		rotate {_v} around y-axis by ({_addrad} * loop-number)
+		set {_el} to {_baseloc} ~ {_v}
+		set {_color} to a random element out of {_colors::*}
+		spawnParticle_Dust({_color}, 1, {_el})
+
+	spawnParticle(small_gust, location 0.5 meters above {_player})
+
+local function particleTrail(player: player):
+	set {_colors::*} to colorsKey()
+	set {_baseloc} to location 1 meter above {_player}
+
+	set {_count} to a random integer between 5 and 8
+	loop {_count} times:
+		set {_el} to moveRandomLocation({_baseloc}, 0.4)
+		set {_color} to a random element out of {_colors::*}
+		set {_size} to a random number between 0.6 and 1
+		spawnParticle_Dust({_color}, {_size}, {_el})
+
+	chance of 30%:
+		spawnParticle(crit, moveRandomLocation({_baseloc}, 0.3))
+
+local function particleHit(entity: entity, direction: vector):
+	particleSubSpark({_entity})
+	particleSubKeyhole({_entity}, {_direction})
+
+# 麻痺の火花
+local function particleSubSpark(entity: entity):
+	set {_baseloc} to location 1.2 meters above {_entity}
+	set {_count} to a random integer between 12 and 18
+	loop {_count} times:
+		spawnParticle_Vector(electric_spark, randomVector(), 0.4, {_baseloc})
+
+# 攻撃者側に向いた鍵穴
+local function particleSubKeyhole(entity: entity, direction: vector):
+	set {_colors::*} to colorsKey()
+	set {_dir} to normalized {_direction}
+
+	# 鍵穴平面の横方向 (dir に垂直な水平ベクトル)
+	set {_rx} to (z of {_dir}) * -1
+	set {_rz} to x of {_dir}
+
+	# 円部分
+	set {_circle} to 20
+	set {_addrad} to 360 / {_circle}
+	set {_radius} to 0.3
+	set {_cy} to 0.2
+	loop {_circle} times:
+		set {_rad} to {_addrad} * loop-number
+		set {_a} to {_radius} * cos({_rad})
+		set {_b} to {_cy} + {_radius} * sin({_rad})
+		add vector({_rx} * {_a}, {_b}, {_rz} * {_a}) to {_offsets::*}
+
+	# 下部 (台形)
+	set {_count} to 7
+	set {_top} to 0.15
+	set {_bottom} to 0.3
+	set {_depth} to 0.55
+	loop {_count} times:
+		set {_t} to (loop-number - 1) / ({_count} - 1)
+		# 斜辺
+		set {_a} to {_top} + ({_bottom} - {_top}) * {_t}
+		set {_b} to {_depth} * {_t} * -1
+		add vector({_rx} * {_a}, {_b}, {_rz} * {_a}) to {_offsets::*}
+		add vector({_rx} * {_a} * -1, {_b}, {_rz} * {_a} * -1) to {_offsets::*}
+		# 底辺
+		set {_a} to ({_bottom} * -1) + ({_bottom} * 2) * {_t}
+		add vector({_rx} * {_a}, {_depth} * -1, {_rz} * {_a}) to {_offsets::*}
+
+	set {_back} to {_dir} * vector(-0.6, -0.6, -0.6)
+	loop 3 times:
+		set {_center} to location 1.2 meters above {_entity}
+		set {_center} to {_center} ~ {_back}
+		loop {_offsets::*}:
+			set {_el} to {_center} ~ loop-value-2
+			set {_color} to a random element out of {_colors::*}
+			spawnParticle_Dust({_color}, 0.9, {_el})
+		wait 2 ticks
+
+local function soundDash(player: player):
+	playSound("item.armor.equip_chain", 1, 1.6, {_player})
+	playSound("block.vault.insert_item", 1, 1.3, {_player})
+
+local function soundHit(entity: entity):
+	playSound("block.vault.open_shutter", 1, 1.5, {_entity})
+	playSound("block.iron_door.open", 0.8, 1.7, {_entity})
+
+local function soundMiss(player: player):
+	playSound("block.vault.insert_item_fail", 1, 1.2, {_player})
