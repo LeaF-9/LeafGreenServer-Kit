@@ -1,0 +1,226 @@
+# Weapon-Name: Gemmer
+
+options:
+	# Stats Key
+	stats-gem: "Gemmer"
+	stats-reload: "Gemmer-Reload"
+
+	# 宝石弾丸
+	gem-initial: 5		# 初期所持数
+	gem-max: 5			# 装填可能数 (この数以上の場合スニーク装填は発動しない)
+
+	# 発射 (右クリック長押し)
+	charge-tick: 10		# 発射までの長押し時間 (tick)
+	bullet-speed: 1.3	# 弾速
+	bullet-damage: 1.5	# ヒット時のダメージ (❤)
+	stun-tick: 10		# ヒット時の眩暈効果時間 (tick)
+
+	# 装填 (スニーク長押し)
+	reload-tick: 20		# 1発装填するまでのスニーク長押し時間 (tick)
+
+	# 表示
+	progress-segments: 10	# 装填進捗バーのマス数
+
+function kitEffect_Gemmer_Timer(player: player):
+	setKitStats({_player}, {@stats-gem}, {@gem-initial})
+	set {_tool} to kitWeaponItem("Thief", 2)
+	while {Class::%{_player}%} is "Thief":
+		set {_playertool} to tool of {_player}
+		if {_playertool} is not {_tool}:
+			wait a tick
+			continue
+
+		# 装填中は装填処理側でアクションバーを表示する
+		if getKitStats({_player}, {@stats-reload}) is set:
+			wait a tick
+			continue
+
+		set {_gems} to getKitStats({_player}, {@stats-gem})
+		effectBar({_player}, {_gems})
+		wait a second
+
+local function effectBar(player: player, gem: number, progress: number = -1):
+	set {_bar} to "§b§l[ "
+	set {_ln} to 0
+	loop {@gem-max} times:
+		if {_gem} > {@gem-max}:
+			set {_bar} to "%{_bar}%<##48b2f0>█"
+			continue
+		add 1 to {_ln}
+		set {_bar} to "%{_bar}%§8█" if {_gem} < {_ln}
+		set {_bar} to "%{_bar}%§3█" if {_gem} >= {_ln}
+	set {_bar} to "%{_bar}% §b§l]"
+
+	# 装填進捗
+	if {_progress} >= 0:
+		set {_active} to floor({_progress} * {@progress-segments})
+		set {_line} to ""
+		loop {@progress-segments} times:
+			if loop-number <= {_active}:
+				set {_line} to "%{_line}%<##7FFFD4>|"
+			else:
+				set {_line} to "%{_line}%§8|"
+		set {_bar} to "%{_bar}% §7装填 §3[%{_line}%§3]"
+
+	send action bar {_bar} to {_player}
+
+on damage with priority LOW:
+	# 宝石弾丸ヒット時
+	if damage was caused by projectile:
+		metadata value "gemmer-bullet" of projectile is set
+		setDamageModification_SET(victim, {@bullet-damage})
+		if "%type of victim%" is "player":
+			kitStun(victim, {@stun-tick})
+			kitEffectDescription(victim, "§6§l眩暈")
+		kitParticle_Gemmer_Hit(victim)
+
+on projectile hit:
+	metadata value "gemmer-bullet" of projectile is set
+	set metadata value "gemmer-bullet" of projectile to false
+
+# 右クリック長押し: 宝石弾丸を発射
+function kitEffect_Gemmer(player: player):
+	set {_weapontool} to tool of {_player}
+
+	set {_count} to 0
+	set {_true} to true
+	while {_true} is true:
+		stop if getKitStats({_player}, {@stats-gem}) <= 0
+
+		set {_tool} to tool of {_player}
+		stop if {_tool} is not {_weapontool}
+
+		if checkEating({_player}) is false:
+			delete {_true}
+			continue
+
+		if {_complete} is true:
+			wait a tick
+			continue
+
+		add 1 to {_count}
+
+		if {_count} >= {@charge-tick}:
+			if {_complete} is not set:
+				soundComplete({_player})
+			set {_complete} to true
+
+		wait a tick
+	stop if {_complete} is not set
+
+	set {_Gemmer} to getKitStats({_player}, {@stats-gem})
+	subtract 1 from {_Gemmer}
+	setKitStats({_player}, {@stats-gem}, {_Gemmer})
+	kitEffect_Gemmer_Launch({_player})
+
+# スニーク長押し: 宝石弾丸を装填
+function kitEffect_Gemmer_Sneak(player: player, event: object):
+	stop if getKitStats({_player}, {@stats-gem}) >= {@gem-max}
+
+	set {_uuid} to a random uuid
+	setKitStats({_player}, {@stats-reload}, {_uuid})
+
+	set {_charge} to 0
+	set {_ok} to true
+	while {_ok} is true:
+		wait a tick
+
+		# 中断判定
+		if getKitStats({_player}, {@stats-reload}) is not {_uuid}:
+			delete {_ok}
+			continue
+		if kitCheckAlive({_player}) is false:
+			delete {_ok}
+			continue
+		if {_player} is not sneaking:
+			delete {_ok}
+			continue
+		if getItemKey(tool of {_player}) is not "Gemmer":
+			delete {_ok}
+			continue
+
+		set {_gem} to getKitStats({_player}, {@stats-gem})
+		if {_gem} >= {@gem-max}:
+			delete {_ok}
+			continue
+
+		# チャージ
+		add 1 to {_charge}
+		kitParticle_Gemmer_Charge({_player}, {_charge} / {@reload-tick})
+
+		if {_charge} >= {@reload-tick}:
+			set {_charge} to 0
+			add 1 to {_gem}
+			setKitStats({_player}, {@stats-gem}, {_gem})
+			kitParticle_Gemmer_Reload({_player})
+
+		if {_gem} >= {@gem-max}:
+			effectBar({_player}, {_gem})
+		else:
+			effectBar({_player}, {_gem}, {_charge} / {@reload-tick})
+
+	if getKitStats({_player}, {@stats-reload}) is {_uuid}:
+		deleteKitStats({_player}, {@stats-reload})
+
+local function kitEffect_Gemmer_Launch(player: player):
+	kitParticle_Gemmer_Launch({_player})
+	shoot a snowball from {_player} at speed {@bullet-speed}
+	set {_proj} to shot snowball
+	set item of {_proj} to emerald block
+	set metadata value "gemmer-bullet" of {_proj} to true
+	kitParticle_Gemmer_Bullet({_proj})
+
+local function gemColors() :: colors:
+	add rgb(127, 255, 212) to {_colors::*}
+	add rgb(102, 205, 170) to {_colors::*}
+	add rgb(64, 224, 208) to {_colors::*}
+	add rgb(80, 220, 160) to {_colors::*}
+	add rgb(150, 250, 220) to {_colors::*}
+	return {_colors::*}
+
+local function kitParticle_Gemmer_Charge(player: player, progress: number):
+	# 進捗に応じて足元から頭上へ上昇する宝石色のdust
+	set {_colors::*} to gemColors()
+	set {_y} to y-coordinate of {_player} + ({_progress} * 2)
+	loop 2 times:
+		set {_el} to aroundEffect({_player}, 0.8)
+		set y-coordinate of {_el} to {_y}
+		set {_color} to a random element out of {_colors::*}
+		set {_size} to a random number between 0.6 and 1
+		spawnParticle_Dust({_color}, {_size}, {_el})
+
+local function kitParticle_Gemmer_Reload(player: player):
+	playSound("entity.allay.item_thrown", 1, 2, {_player}, true)
+	set {_baseloc} to location of {_player}
+	add 1 to y of {_baseloc}
+	loop 5 times:
+		spawnParticle_Vector(scrape, randomVector(), 0.3, {_baseloc})
+
+	set {_colors::*} to gemColors()
+	set {_count} to a random integer between 15 and 20
+	loop {_count} times:
+		set {_el} to aroundEffect({_player})
+		set {_color} to a random element out of {_colors::*}
+		set {_size} to a random number between 1 and 1.5
+		spawnParticle_Dust({_color}, {_size}, {_el})
+
+	loop 6 times:
+		spawnParticle_Block(emerald block, aroundEffect({_player}))
+
+local function kitParticle_Gemmer_Launch(player: player):
+	playSound("block.trial_spawner.spawn_item", 1, 1.4, {_player})
+
+local function kitParticle_Gemmer_Bullet(proj: projectile):
+	loop 60 times:
+		if metadata value "gemmer-bullet" of {_proj} is not true:
+			continue
+		spawnParticle(composter, {_proj})
+		wait a tick
+
+local function kitParticle_Gemmer_Hit(player: player):
+	playSound("block.trial_spawner.open_shutter", 1, 1.55, {_player})
+	loop 10 times:
+		spawnParticle_Vector(totem_of_undying, randomVector(), 0.5, {_player})
+
+local function soundComplete(player: player):
+	playSound("block.trial_spawner.eject_item", 1, 1.45, {_player}, true)
