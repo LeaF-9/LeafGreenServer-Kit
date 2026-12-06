@@ -1,5 +1,8 @@
 # Recovery Staff
 
+options:
+	odo-gain: 1
+
 function kitEffect_RecoveryStaff(player: player):
 	nameItemCT({_player}, "Recovery Staff")
 	set {_baseloc} to location of head of {_player}
@@ -27,6 +30,8 @@ function kitEffect_RecoveryStaff(player: player):
 				set {_el} to location 1 meter above loop-entity
 				loop 5 times:
 					spawnParticle_Vector(damage_indicator, randomVector(), 1, {_el})
+				
+			effectGetOdo({_player}) if checkEntityType(loop-entity, player) is true
 
 		# ----------------
 		# --- パーティクルの演出 ---
@@ -62,3 +67,7 @@ function kitEffect_RecoveryStaff(player: player):
 			playSound("block.note_block.chime", 1, 0.5 + {_add.pitch}, {_loc})
 			# ---------------
 			wait a tick
+
+local function effectGetOdo(player: player):
+	add {@odo-gain} to {Kit-Odo::%{_player}%}
+	kitEffectDescription({_player}, "<##15c8ec>§lオド§d§l回復")
