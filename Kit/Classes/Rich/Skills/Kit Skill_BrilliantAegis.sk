@@ -9,9 +9,11 @@ options:
 	drop-damage-min: 0
 	drop-damage-max: 1
 
+	# 無効化中
 	drop-end-min: 3
 	drop-end-max: 5
 
+	# 無効化中
 	drop-break-min: 5
 	drop-break-max: 10
 
@@ -80,6 +82,7 @@ function kitEffect_BrilliantAegis(player: player):
 
 		wait a tick
 	
+
 	set {_drop} to a random integer between {@drop-end-min} and {@drop-end-max}
 	if {_dead} is true:
 		set {_drop} to a random integer between {@drop-break-min} and {@drop-break-max}
@@ -89,8 +92,9 @@ function kitEffect_BrilliantAegis(player: player):
 	else:
 		particleEclipse({_aegisloc})
 		soundEclipse({_aegisloc})
-	
-	kitDropGolds_Rich({_player}, {_aegisloc}, {_drop})
+
+	# 破壊時のドロップ処理は無効化中
+	# kitDropGolds_Rich({_player}, {_aegisloc}, {_drop})
 	{_aegis}.remove()
 	loop all entities:
 		removeAegisShield(loop-entity, {_uuid})
