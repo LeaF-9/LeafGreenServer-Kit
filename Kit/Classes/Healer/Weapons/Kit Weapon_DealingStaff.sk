@@ -1,144 +1,327 @@
-# Dealing Staff
+# weapon-name: Dealing Staff
 
 options:
-	effect-radius: 10
-	heal-amount: 0.1
+	charge-tick: 20
+
+	bullet-meter: 10
+	bullet-tick: 20
+	bullet-radius: 0.5
+	damage: 1.5
+
+	odo-gain: 3
+
+function kitEffect_DealingStaff(player: player):
+	effectCharge({_player})
 
 
 
-function kitEffect_DealingStaff_Sneak(player: player, event: object):
-	wait a tick
-	kitEffect_DealingStaff({_player})
+# 右クリック長押し: チャージ完了後, 右クリックを離した段階で吸収弾を発射
+local function effectCharge(player: player):
+	set {_weapon} to tool of {_player}
+	soundChargeStart({_player})
 
+	set {_tick} to 0
+	set {_charging} to true
+	while {_charging} is true:
+		if checkEating({_player}) is false:
+			delete {_charging}
+		if kitCheckAlive({_player}) is false:
+			delete {_charging}
+			delete {_charged}
+		if tool of {_player} is not {_weapon}:
+			delete {_charging}
+			delete {_charged}
+		continue if {_charging} is not set
 
+		add 1 to {_tick}
+		if all:
+			{_tick} >= {@charge-tick}
+			{_charged} is not set
+		then:
+			set {_charged} to true
+			particleChargeComplete({_player})
+			soundChargeComplete({_player})
 
-local function kitEffect_DealingStaff(player: player):
-	set {_health} to health of {_player}
-	if {_health} <= 1:
-		send action bar "§c§l体力が不足しています!" to {_player}
-		playSound("block.note_block.bass", 1, 1.2, {_player}, true)
+		effectBar({_player}, {_tick})
+		particleCharge({_player}, {_charged})
+		soundCharge({_player}, {_tick})
+		wait a tick
+
+	if {_charged} is not set:
+		soundCancel({_player})
 		stop
 
-	send action bar "<##0c1062>命の取引を開始します..." to {_player}
-	kitParticle_DealingStaff_Launch({_player})
-	set {_true} to true
-	while {_true} is true:
-		if {_player} is not sneaking:
-			set {_true} to false
-			continue
-		set {_tool} to {_player}'s tool
-		if kitItemAllChecker({_tool}, "Healer", "Weapon", 3) is false:
-			set {_true} to false
-			continue
-		set {_health} to health of {_player}
-		if {_health} <= 1:
-			set {_true} to false
-			send action bar "<##c50000>§lストップ! §c取引に必要な§d生命力§cがありません" to {_player}
-			continue
-		
-		set {_baseloc} to location of {_player}
-		delete {_exist}
-		loop all players in radius {@effect-radius} around {_baseloc}:
-			loop-player is not {_player}
-			kitCheckTeam(loop-player, {_player}, true, true) is true
-			(health of loop-player) is not (max health of loop-player)
-			set {_exist} to true
-			kitHeal(loop-player, {@heal-amount}, 1)
-			setSupporter(loop-player, {_player})
-			kitParticle_DealingStaff_Hitting({_baseloc}, loop-player)
-		
-		if {_exist} is true:
-			subtract {@heal-amount} from {_health}
-			set health of {_player} to {_health}
-		kitParticle_DealingStaff_Aura({_player})
+	nameItemCT({_player}, "Dealing Staff")
+	effectBullet({_player})
 
-		wait a tick
-	kitParticle_DealingStaff_Fade({_player})
+local function effectBar(player: player, tick: number):
+	if {_tick} >= {@charge-tick}:
+		chargeActionBar({_player}, 20, 20, "<##ff5ce1>")
+		stop
 
+	set {_bar} to floor({_tick} / {@charge-tick} * 20)
+	chargeActionBar({_player}, {_bar}, 20, "<##93117b>")
 
+local function effectBullet(player: player):
+	set {_baseloc} to head of {_player}
+	set {_baseVector} to {_baseloc}.getDirection().normalize()
+	particleLaunch({_baseloc})
+	soundLaunch({_baseloc})
 
-local function kitParticle_DealingStaff_Launch(player: player):
-	playSound("entity.warden.listening", 1, 0.9, {_player})
-	set {_baseloc} to location of {_player}
-	set {_y} to 5.16
-	set {_baserad} to 0
-	loop 30 times:
-		subtract 0.16 from {_y}
-		add 24 to {_baserad}
-		set {_rad} to {_baserad}
-		loop 4 times:
-			add 90 to {_rad}
-			set {_vec} to vector(10, 0, 0)
-			rotate {_vec} around y-axis by {_rad}
-			set {_el} to {_baseloc} ~ {_vec}
-			add {_y} to y of {_el}
-			spawnParticle(witch, {_el})
-		if mod(loop-number, 3) is 0:
-			wait a tick
+	set {_bulletSpeed} to {@bullet-meter} / {@bullet-tick}  # 1tickに進む距離
+	set {_subCount} to ceil({_bulletSpeed} / 0.25)  # 1tickあたりの判定回数 (すり抜け防止)
+	set {_bulletDensity} to {_bulletSpeed} / {_subCount}  # 1判定あたりに進む距離
 
-local function kitParticle_DealingStaff_Hitting(loc: location, target: player):
-	set {_el} to location 1 meter above {_target}
-	loop 3 times:
-		set {_rn} to a random number between -0.1 and 0.1
-		set {_vn::%loop-number%} to {_rn}
-	set {_v} to vector({_vn::1}, {_vn::2}, {_vn::3})
-	spawnParticle_Vector(sculk_soul, {_v}, 1, {_el})
-	
-	add 1 to y of {_loc}
-	set {_distance} to distance between {_loc} and {_el}
-	set {_count} to round({_distance} * 2)
 	set {_m} to 0
-	set {_addm} to 0.5
-	set {_dirloc} to setDirToVec({_loc}, setVector({_loc}, {_el}))
-	loop {_count} times:
-		add {_addm} to {_m}
-		set {_el.2} to location {_m} meters in front of {_dirloc}
-		spawnParticle_Dust(rgb(17, 19, 114), 0.6, {_el.2})
+	set {_nowloc} to {_baseloc}
+	loop {@bullet-tick} times:
+		set {_preloc} to {_nowloc}
+		loop {_subCount} times:
+			add {_bulletDensity} to {_m}
+			set {_multiVector} to vector({_m}, {_m}, {_m})
+			set {_vector} to {_baseVector} * {_multiVector}
+			set {_nowloc} to {_baseloc} ~ {_vector}
 
-local function kitParticle_DealingStaff_Aura(player: player):
-	set {_baseloc} to location 1 meter above {_player}
-	set pitch of {_baseloc} to 0
+			# ヒット確認 (block)
+			if block at {_nowloc} is not passable:
+				particleFade({_nowloc})
+				soundFade({_nowloc})
+				stop
 
-	set {_count} to 100
-	set {_rad} to 0
-	set {_addrad} to 360 / {_count}
-	loop 180 times:
-		set {_el} to {_baseloc}
-		set yaw of {_el} to {_rad}
-		set {_el} to location {@effect-radius} meters in front of {_el}
-		spawnParticle(enchant, {_el})
+			# ヒット確認 (entity)
+			loop all entities in radius 3 around {_nowloc}:
+				loop-entity is not {_player}
+				kitCheckTeam(loop-entity, {_player}, false, true) is true
+				kitCheckAlive(loop-entity) is true
+				checkHitting_Sphere(loop-entity, {_nowloc}, {@bullet-radius}) is true
+				effectHit({_player}, loop-entity, {_nowloc})
+				stop
 
-		add {_addrad} to {_rad}
-	
-	add rgb(74, 15, 91) to {_colors::*}
-	add rgb(107, 38, 133) to {_colors::*}
-	add rgb(54, 22, 105) to {_colors::*}
+		particleBullet({_nowloc}, {_preloc})
+		wait a tick
 
-	loop 3 times:
-		chance of 30%:
-			set {_el} to setDirToVec({_baseloc}, randomVector())
-			set {_rm} to a random number between 0 and {@effect-radius}
-			set {_el} to location {_rm} meters in front of {_el}
-			spawnParticle(sculk_charge_pop, {_el})
-		chance of 10%:
-			set {_el} to setDirToVec({_baseloc}, randomVector())
-			set {_rm} to a random number between 0 and {@effect-radius}
-			set {_el} to location {_rm} meters in front of {_el}
+	particleFade({_nowloc})
+	soundFade({_nowloc})
+
+local function effectHit(player: player, target: entity, loc: location):
+	kitDamage({_player}, {_target}, {@damage}, "吸収弾")
+	kitEffectDescription({_target}, "§4❤{@damage}")
+	particleHit({_loc})
+	soundHit({_loc})
+
+	stop if checkEntityType({_target}, player) is false
+	effectGetOdo({_player}, {_target})
+
+local function effectGetOdo(player: player, target: entity):
+	add {@odo-gain} to {Kit-Odo::%{_player}%}
+	kitEffectDescription({_player}, "<##15c8ec>§lオド §d§l+{@odo-gain}")
+
+	particleAbsorb({_player}, {_target})
+	soundAbsorb({_target})
+
+	# 自身に到達した際の演出
+	wait 15 ticks
+	stop if kitCheckAlive({_player}) is false
+	particleAbsorbed({_player})
+	soundAbsorbed({_player})
+
+
+
+# チャージ中 (周囲から杖先へ生命力が集まる)
+local function particleCharge(player: player, charged: boolean = false):
+	add rgb(147, 17, 123) to {_colors::*}
+	add rgb(168, 32, 142) to {_colors::*}
+	add rgb(125, 10, 104) to {_colors::*}
+	add rgb(158, 22, 108) to {_colors::*}
+	add rgb(136, 28, 138) to {_colors::*}
+
+	set {_head} to head of {_player}
+	set {_tip} to location 0.8 meters in front of {_head}
+
+	# チャージ完了後: 杖先に小さな吸収弾を形成
+	if {_charged} is true:
+		loop 3 times:
+			set {_vec} to randomVector(0.25)
+			set {_el} to {_tip} ~ {_vec}
 			set {_color} to a random element out of {_colors::*}
-			spawnParticle_DustTransition({_color}, rgb(24, 26, 51), 2, {_el})
+			spawnParticle_Dust({_color}, 0.5, {_el})
+		stop
 
-local function kitParticle_DealingStaff_Fade(player: player):
-	playSound("entity.warden.step", 1, 0.7, {_player})
-	set {_baseloc} to location 1 meter above {_player}
+	loop 2 times:
+		set {_vec} to randomVector(1.5)
+		set {_fromloc} to {_tip} ~ {_vec}
+		set {_color} to a random element out of {_colors::*}
+		spawnParticle_Trail({_color}, {_tip}, 8 ticks, {_fromloc})
 
-	loop 100 times:
-		set {_el} to setDirToVec({_baseloc}, randomVector())
-		set {_rm} to a random number between 0 and {@effect-radius}
-		set {_el} to location {_rm} meters in front of {_el}
-		set {_d} to dice(3)
-		if {_d} is 1:
-			spawnParticle_Block(deepslate, {_el})
-		else if {_d} is 2:
-			spawnParticle_Block(black concrete, {_el})
-		else:
-			spawnParticle_Block(crying obsidian, {_el})
+local function particleChargeComplete(player: player):
+	add rgb(147, 17, 123) to {_colors::*}
+	add rgb(168, 32, 142) to {_colors::*}
+	add rgb(125, 10, 104) to {_colors::*}
+	add rgb(158, 22, 108) to {_colors::*}
+	add rgb(136, 28, 138) to {_colors::*}
+
+	set {_head} to head of {_player}
+	set {_tip} to location 0.8 meters in front of {_head}
+	set {_basevec} to {_head}.getDirection()
+	set {_rotatevec} to getVectorFromYawAxis({_head}, 0.6)
+
+	set {_amount} to 24
+	set {_rad} to 0
+	set {_addrad} to 360 / {_amount}
+	loop {_amount} times:
+		add {_addrad} to {_rad}
+		set {_vec} to {_rotatevec}
+		rotate {_vec} around {_basevec} by {_rad}
+		set {_el} to {_tip} ~ {_vec}
+		set {_color} to a random element out of {_colors::*}
+		spawnParticle_Dust({_color}, 0.6, {_el})
+
+# 発射時 (二重のリング)
+local function particleLaunch(baseloc: location):
+	add rgb(147, 17, 123) to {_colors::*}
+	add rgb(168, 32, 142) to {_colors::*}
+	add rgb(125, 10, 104) to {_colors::*}
+	add rgb(158, 22, 108) to {_colors::*}
+	add rgb(136, 28, 138) to {_colors::*}
+
+	set {_center} to location 1 meter in front of {_baseloc}
+	set {_basevec} to {_baseloc}.getDirection()
+
+	set {_ring} to 0
+	loop 2 times:
+		add 1 to {_ring}
+		set {_rotatevec} to getVectorFromYawAxis({_baseloc}, 0.4 * {_ring})
+		set {_amount} to 20 * {_ring}
+		set {_rad} to 0
+		set {_addrad} to 360 / {_amount}
+		loop {_amount} times:
+			add {_addrad} to {_rad}
+			set {_vec} to {_rotatevec}
+			rotate {_vec} around {_basevec} by {_rad}
+			set {_el} to {_center} ~ {_vec}
+			set {_color} to a random element out of {_colors::*}
+			spawnParticle_Dust({_color}, 0.6, {_el})
+
+# 飛翔中の吸収弾 (直径1mの球体)
+local function particleBullet(loc: location, preloc: location):
+	add rgb(147, 17, 123) to {_colors::*}
+	add rgb(168, 32, 142) to {_colors::*}
+	add rgb(125, 10, 104) to {_colors::*}
+	add rgb(158, 22, 108) to {_colors::*}
+	add rgb(136, 28, 138) to {_colors::*}
+
+	# 外殻
+	loop 14 times:
+		set {_vec} to randomVector({@bullet-radius})
+		set {_el} to {_loc} ~ {_vec}
+		set {_color} to a random element out of {_colors::*}
+		spawnParticle_Dust({_color}, 0.6, {_el})
+
+	# 核
+	set {_color} to a random element out of {_colors::*}
+	spawnParticle_DustTransition({_color}, rgb(40, 4, 34), 1.5, {_loc})
+
+	# 軌跡
+	set {_line} to setVector({_preloc}, {_loc}, 0)
+	loop 3 times:
+		set {_r} to a random number between 0 and 1
+		set {_vec} to {_line} * vector({_r}, {_r}, {_r})
+		set {_el} to {_preloc} ~ {_vec}
+		set {_el} to moveRandomLocation({_el}, 0.15)
+		set {_color} to a random element out of {_colors::*}
+		spawnParticle_Dust({_color}, 0.4, {_el})
+
+local function particleHit(loc: location):
+	add rgb(147, 17, 123) to {_colors::*}
+	add rgb(168, 32, 142) to {_colors::*}
+	add rgb(125, 10, 104) to {_colors::*}
+	add rgb(158, 22, 108) to {_colors::*}
+	add rgb(136, 28, 138) to {_colors::*}
+
+	loop 30 times:
+		set {_el} to moveRandomLocation({_loc}, 0.8)
+		set {_color} to a random element out of {_colors::*}
+		spawnParticle_Dust({_color}, 0.8, {_el})
+
+	loop 10 times:
+		set {_vec} to randomVector()
+		spawnParticle_Vector(reverse_portal, {_vec}, 0.15, {_loc})
+
+# 射程終了・ブロック衝突による消滅
+local function particleFade(loc: location):
+	add rgb(147, 17, 123) to {_colors::*}
+	add rgb(168, 32, 142) to {_colors::*}
+	add rgb(125, 10, 104) to {_colors::*}
+	add rgb(158, 22, 108) to {_colors::*}
+	add rgb(136, 28, 138) to {_colors::*}
+
+	loop 20 times:
+		set {_vec} to randomVector({@bullet-radius})
+		set {_el} to {_loc} ~ {_vec}
+		set {_color} to a random element out of {_colors::*}
+		spawnParticle_DustTransition({_color}, rgb(40, 4, 34), 0.6, {_el})
+
+# オド獲得 (ヒットしたプレイヤーから自身へ生命力が流れ込む)
+local function particleAbsorb(player: player, target: entity):
+	add rgb(0, 206, 209) to {_colors::*}
+	add rgb(28, 226, 232) to {_colors::*}
+	add rgb(0, 180, 200) to {_colors::*}
+	add rgb(72, 236, 240) to {_colors::*}
+	add rgb(10, 165, 185) to {_colors::*}
+
+	set {_fromloc} to location 1 meter above {_target}
+	set {_toloc} to location 1 meter above {_player}
+
+	loop 50 times:
+		set {_from} to moveRandomLocation({_fromloc}, 1)
+		set {_to} to moveRandomLocation({_toloc}, 0.3)
+		set {_color} to a random element out of {_colors::*}
+		spawnParticle_Trail({_color}, {_to}, 15 ticks, {_from})
+
+local function particleAbsorbed(player: player):
+	add rgb(0, 206, 209) to {_colors::*}
+	add rgb(28, 226, 232) to {_colors::*}
+	add rgb(0, 180, 200) to {_colors::*}
+	add rgb(72, 236, 240) to {_colors::*}
+	add rgb(10, 165, 185) to {_colors::*}
+
+	loop 15 times:
+		set {_el} to aroundEffect({_player})
+		set {_color} to a random element out of {_colors::*}
+		spawnParticle_Dust({_color}, 0.7, {_el})
+
+
+
+local function soundChargeStart(player: player):
+	playSound("block.respawn_anchor.charge", 0.8, 1.6, {_player})
+
+local function soundCharge(player: player, tick: number):
+	stop if {_tick} >= {@charge-tick}
+	stop if mod({_tick}, 4) is not 0
+
+	set {_pitch} to 0.6 + ({_tick} / {@charge-tick})
+	playSound("block.amethyst_block.chime", 0.6, {_pitch}, {_player})
+
+local function soundChargeComplete(player: player):
+	playSound("block.end_portal_frame.fill", 1, 0.8, {_player})
+	playSound("entity.warden.heartbeat", 1, 1.6, {_player})
+
+local function soundCancel(player: player):
+	playSound("block.note_block.bass", 0.6, 0.8, {_player}, true)
+
+local function soundLaunch(loc: location):
+	playSound("entity.evoker.cast_spell", 1, 1.3, {_loc})
+	playSound("entity.warden.heartbeat", 1, 1.2, {_loc})
+
+local function soundHit(loc: location):
+	playSound("entity.evoker_fangs.attack", 1, 1.4, {_loc})
+	playSound("entity.warden.heartbeat", 1, 1.2, {_loc})
+
+local function soundFade(loc: location):
+	playSound("block.amethyst_block.break", 1, 0.6, {_loc})
+
+local function soundAbsorb(target: entity):
+	playSound("entity.allay.item_taken", 1, 0.8, {_target})
+
+local function soundAbsorbed(player: player):
+	playSound("entity.allay.item_given", 1, 1.4, {_player})
