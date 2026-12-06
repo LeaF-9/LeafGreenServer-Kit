@@ -63,8 +63,9 @@ function checkHitEntities(loc: location) :: entities:
 	return {_entities::*}
 
 function checkHitEntities_Sphere(loc: location, radius: number) :: entities:
+	# 足元座標基準で探索するため, 体の高さ分の余裕を持たせる (最終判定はcheckHitting_Sphere)
 	set {_rad} to {_radius} + 2
-	loop all entities in radius {_radius} around {_loc}:
+	loop all entities in radius {_rad} around {_loc}:
 		delete {_continue}
 		if checkEntityType(loop-entity, armor stand) is true:
 			continue
