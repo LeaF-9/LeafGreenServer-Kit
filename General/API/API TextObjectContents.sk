@@ -3,6 +3,8 @@ import:
 	net.kyori.adventure.text.ObjectComponent
 	net.kyori.adventure.text.object.ObjectContents
 	net.kyori.adventure.text.object.PlayerHeadObjectContents
+	net.kyori.adventure.text.object.SpriteObjectContents
+	net.kyori.adventure.key.Key
 
 # このAPIでの返り値はすべて「Component」
 
@@ -13,3 +15,23 @@ function getTextPlayerHead(player: player) :: object:
 	set {_ObjectComponent} to Component.object({_object})
 
 	return {_ObjectComponent}
+
+# Sprite
+# sprite: アトラス内のスプライトID (例: "minecraft:item/diamond")
+# atlas: スプライトが格納されているアトラスID (省略時は "minecraft:blocks")
+# ※アトラス・スプライトIDはクライアント側のリソースに依存 (1.21.11で確認)
+function getTextSprite(sprite: text, atlas: text = "minecraft:blocks") :: object:
+	set {_spriteKey} to Key.key({_sprite})
+	set {_atlasKey} to Key.key({_atlas})
+	set {_object} to ObjectContents.sprite({_atlasKey}, {_spriteKey})
+
+	set {_ObjectComponent} to Component.object({_object})
+
+	return {_ObjectComponent}
+
+# Mob Effectアイコン
+# effect: エフェクトID (例: "absorption", "speed")
+# 1.21.11では "minecraft:gui" アトラスの "mob_effect/<effect>" に格納されている
+function getTextMobEffectIcon(effect: text) :: object:
+	set {_sprite} to "minecraft:mob_effect/%{_effect}%"
+	return getTextSprite({_sprite}, "minecraft:gui")
