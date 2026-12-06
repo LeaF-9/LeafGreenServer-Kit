@@ -1,0 +1,180 @@
+options:
+	stats-id: "Invincible - ID"
+	stats-time: "Invincible - Time"
+	stats-effect: "Invincible - Effect"
+	stats-effect-id: "Invincible - Effect ID"
+
+	# --- 無敵化演出設定 ---
+	# 演出に表示するエフェクトアイコン (エフェクトID)
+	effect-icon: "absorption"
+	# 周回するディスプレイの数
+	effect-count: 4
+	# 基準位置の高さ (プレイヤー座標からの高さ / m)
+	effect-height: 0.6
+	# 周回半径 (m)
+	effect-radius: 0.8
+	# 回転速度 (1tickあたりの回転角度 / 度)
+	effect-speed: 10
+	# アイコンの大きさ (倍率)
+	effect-scale: 3
+	# ディスプレイの描画距離 (倍率)
+	effect-view-range: 100
+
+import:
+	org.bukkit.Color
+	org.bukkit.entity.Display$Billboard
+
+# 無敵化付与
+# 既に無敵化中の場合、残り時間より長いtickが指定された時のみ上書きする
+# effect: 無敵化演出の有無 (上書き時は上書き後の値に従う)
+function kitInvincible(player: player, tick: number, effect: boolean = true):
+	kitCheckAlive({_player}) is true
+	if getInvincibleStatus({_player}) is true:
+		if getInvincibleRemains({_player}) >= {_tick}:
+			stop
+
+	set {_id} to "%a random uuid%"
+	setKitStats({_player}, {@stats-id}, {_id})
+	setKitStats({_player}, {@stats-time}, {_tick})
+	setKitStats({_player}, {@stats-effect}, {_effect})
+
+	# 演出が動いていない場合のみ新規に開始 (動作中の場合はそのまま引き継ぐ)
+	if {_effect} is true:
+		if getKitStats({_player}, {@stats-effect-id}) is not set:
+			effectInvincible({_player})
+
+	set {_remain} to {_tick}
+	loop {_tick} times:
+		wait a tick
+
+		# 上書き・中断された場合は以降の処理を上書き側に任せる
+		set {_nowId} to getKitStats({_player}, {@stats-id})
+		if {_nowId} is not set:
+			stop
+		if {_nowId} is not {_id}:
+			stop
+
+		subtract 1 from {_remain}
+		setKitStats({_player}, {@stats-time}, {_remain})
+
+	removeInvincible({_player})
+
+# 無敵化状態確認
+function getInvincibleStatus(player: player) :: boolean:
+	if getKitStats({_player}, {@stats-id}) is set:
+		return true
+	return false
+
+# 無敵化残りtick確認
+function getInvincibleRemains(player: player) :: number:
+	if getInvincibleStatus({_player}) is false:
+		return 0
+	return getKitStats({_player}, {@stats-time})
+
+# 無敵化中断
+# 演出は次tickに effectInvincible 側で削除される
+function removeInvincible(player: player):
+	deleteKitStats({_player}, {@stats-id})
+	deleteKitStats({_player}, {@stats-time})
+	deleteKitStats({_player}, {@stats-effect})
+
+
+
+# 無敵化処理 (Kit Damage.skより移管)
+on damage of player:
+	getInvincibleStatus(victim) is true
+	cancel event
+
+
+
+# --- 無敵化演出 ---
+# 無敵化が続く限り、プレイヤーの周囲をエフェクトアイコンが周回する
+local function effectInvincible(player: player):
+	set {_effectId} to "%a random uuid%"
+	setKitStats({_player}, {@stats-effect-id}, {_effectId})
+
+	set {_icon} to getTextMobEffectIcon({@effect-icon})
+	set {_step} to 360 / {@effect-count}
+	set {_angle} to 0
+
+	set {_n} to 0
+	loop {@effect-count} times:
+		set {_loc} to getInvincibleEffectLocation({_player}, {_angle} + {_step} * {_n})
+		set {_display} to spawnInvincibleDisplay({_loc}, {_icon})
+		add {_display} to {_displays::*}
+		add 1 to {_n}
+
+	while checkInvincibleEffect({_player}, {_effectId}) is true:
+		# 周回処理
+		set {_n} to 0
+		loop {_displays::*}:
+			set {_loc} to getInvincibleEffectLocation({_player}, {_angle} + {_step} * {_n})
+			teleport loop-value to {_loc}
+			add 1 to {_n}
+
+		# 表示処理 (プレイヤーが隠されている相手からは演出も隠す)
+		loop all players:
+			if loop-player.canSee({_player}) is true:
+				reveal {_displays::*} from loop-player
+			else:
+				hide {_displays::*} from loop-player
+
+		add {@effect-speed} to {_angle}
+		set {_angle} to mod({_angle}, 360)
+		wait a tick
+
+	loop {_displays::*}:
+		loop-value.remove()
+
+	# 新しい演出に引き継がれていない場合のみ削除
+	if getKitStats({_player}, {@stats-effect-id}) is {_effectId}:
+		deleteKitStats({_player}, {@stats-effect-id})
+
+local function checkInvincibleEffect(player: player, effectId: text) :: boolean:
+	if {_player} is not online:
+		return false
+	if kitCheckAlive({_player}) is false:
+		return false
+	if getInvincibleStatus({_player}) is false:
+		return false
+
+	set {_effect} to getKitStats({_player}, {@stats-effect})
+	if {_effect} is not set:
+		return false
+	if {_effect} is false:
+		return false
+
+	set {_nowId} to getKitStats({_player}, {@stats-effect-id})
+	if {_nowId} is not set:
+		return false
+	if {_nowId} is not {_effectId}:
+		return false
+
+	return true
+
+local function getInvincibleEffectLocation(player: player, angle: number) :: location:
+	set {_center} to location {@effect-height} meters above {_player}
+	set {_vec} to vector({@effect-radius}, 0, 0)
+	rotate {_vec} around y-axis by {_angle}
+	return {_center} ~ {_vec}
+
+local function spawnInvincibleDisplay(loc: location, icon: object) :: entity:
+	set {_display} to spawnEntity(text display, {_loc})
+	setGameType({_display})
+
+	setBrightness({_display})
+	{_display}.setBillboard(Billboard.CENTER)
+	{_display}.setTeleportDuration(1)
+	{_display}.setViewRange({@effect-view-range})
+	{_display}.setSeeThrough(false)
+	{_display}.setDefaultBackground(false)
+	set {_background} to new Color(0, 0, 0, 0)
+	{_display}.setBackgroundColor({_background})
+	set {_rotation} to getQuaternionf(0, 0, 0, 1)
+	set {_scale} to getVector3f({@effect-scale}, {@effect-scale}, 1)
+	set {_translation} to getVector3f(0, 0, 0)
+	setTransformation({_display}, {_rotation}, {_rotation}, {_translation}, {_scale})
+
+	{_display}.text({_icon})
+
+	return {_display}
