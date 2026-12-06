@@ -7,6 +7,17 @@ import:
 
 options:
 	machine-key: "Machine-Transport Lift"
+	# ポータル間を渡る粒子演出
+	# 始点から終点までの所要時間(秒)
+	trail-duration: 5
+	# 発射間隔(tick)
+	trail-interval: 1
+	# 1回の発射で1方向あたりに出す粒子数
+	trail-count: 3
+	# 始点周りの散らばり半径(ブロック)
+	trail-spread: 1
+	# ポータル足元からの高さ(ブロック)
+	trail-height: 1
 
 function kitUltEngineer(player: player):
 	set {_tploc} to location of {_player}
@@ -57,6 +68,7 @@ function kitUltEngineer(player: player):
 		{_textDisplay}.setText({_display})
 	set {_tpy} to 0.5
 	set {_fromy} to 0
+	set {_trailtick} to {@trail-interval} - 1
 	while {Ult.%{_player}%::Engineer} is {_now}:
 		wait a tick
 #	CT確認
@@ -155,8 +167,48 @@ function kitUltEngineer(player: player):
 
 					set {_eff} to {_fromeff} ~ {_vec}
 					spawnParticle_Dust(rgb(34, 58, 112), 1, {_eff})
-#	存在確認	
+		# ポータル間を渡る粒子
+		add 1 to {_trailtick}
+		if {_trailtick} >= {@trail-interval}:
+			set {_trailtick} to 0
+			kitParticle_UltEngineer_Trail({_player}, {_tploc}, {_fromloc::*})
+#	存在確認
 		set {_exist} to kitFakeCheck({_player}, {@machine-key})
 		if {_exist} is false:
 			delete {Ult.%{_player}%::Engineer}
 	{_textDisplay}.remove()
+
+# ポータル間(機械⇔各復活地点)を渡る粒子の演出 (味方にのみ表示)
+local function kitParticle_UltEngineer_Trail(player: player, tploc: location, fromlocs: locations):
+	loop all players:
+		kitCheckTeam({_player}, loop-player, true) is true
+		add loop-player to {_allies::*}
+	stop if (size of {_allies::*}) = 0
+
+	add rgb(34, 58, 112) to {_colors::*}
+	add rgb(28, 49, 98) to {_colors::*}
+	add rgb(41, 67, 128) to {_colors::*}
+	add rgb(30, 63, 120) to {_colors::*}
+	add rgb(39, 54, 104) to {_colors::*}
+
+	set {_machine} to {_tploc}
+	add {@trail-height} to y-coordinate of {_machine}
+
+	loop {_fromlocs::*}:
+		set {_portal} to loop-value
+		add {@trail-height} to y-coordinate of {_portal}
+		set {_vector} to setVector({_portal}, {_machine}, 0)
+		set {_reverse} to {_vector} * vector(-1, -1, -1)
+
+		loop {@trail-count} times:
+			# 復活地点 → 機械
+			set {_from} to moveRandomLocation({_portal}, {@trail-spread})
+			set {_target} to {_from} ~ {_vector}
+			set {_color} to a random element out of {_colors::*}
+			spawnParticle_Trail({_color}, {_target}, {@trail-duration} seconds, {_from}, {_allies::*})
+
+			# 機械 → 復活地点
+			set {_from} to moveRandomLocation({_machine}, {@trail-spread})
+			set {_target} to {_from} ~ {_reverse}
+			set {_color} to a random element out of {_colors::*}
+			spawnParticle_Trail({_color}, {_target}, {@trail-duration} seconds, {_from}, {_allies::*})
