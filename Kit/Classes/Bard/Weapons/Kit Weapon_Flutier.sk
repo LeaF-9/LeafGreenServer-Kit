@@ -1,0 +1,205 @@
+# weapon-name: Flutier
+
+options:
+	# 音弾の射程(m)
+	distance: 15
+	# 音弾が1m進むのにかかるtick数
+	tick-per-meter: 2
+	# 当たり判定の刻み幅(m)
+	hit-step: 0.1
+	# 敵へのダメージ
+	damage: 1.5
+	damage-cause: "音弾"
+
+	# Melody Effect
+	melody-tick: 100
+	melody-tier: 1
+	melody-tier-fortissimo: 2
+
+	# 演出
+	sound-interval: 4
+	helix-radius: 0.3
+	helix-speed: 120
+
+function kitEffect_Flutier(player: player):
+	nameItemCT({_player}, "Flutier")
+	set {_baseloc} to location of head of {_player}
+	particleLaunch({_baseloc})
+	soundLaunch({_player})
+
+	# 螺旋演出用のベクトル
+	set {_basevec} to setVector({_baseloc}, location 1 meter in front of {_baseloc})
+	set {_rotateloc} to {_baseloc}
+	add -90 to pitch of {_rotateloc}
+	set {_rotatevec} to setVector({_rotateloc}, location 1 meter in front of {_rotateloc}, {@helix-radius})
+
+	# 1tickあたりの移動を刻み幅ごとに分割して判定する
+	set {_tickCount} to ceil({@distance} * {@tick-per-meter})
+	set {_stepCount} to ceil(1 / ({@tick-per-meter} * {@hit-step}))
+	set {_stepMove} to 1 / ({@tick-per-meter} * {_stepCount})
+
+	set {_m} to 0
+	set {_tick} to 0
+	set {_bulletloc} to {_baseloc}
+	loop {_tickCount} times:
+		add 1 to {_tick}
+		loop {_stepCount} times:
+			add {_stepMove} to {_m}
+			set {_bulletloc} to location {_m} meters in front of {_baseloc}
+
+			# block hit check
+			if block at {_bulletloc} is not passable:
+				set {_end} to true
+				exit loop
+
+			# entity hit check (貫通)
+			set {_hit::*} to checkHitEntities({_bulletloc})
+			loop {_hit::*}:
+				set {_target} to loop-value-3
+				continue if {_target} is {_player}
+				set {_uuid} to uuid of {_target}
+				continue if {_hitted::%{_uuid}%} is set
+				set {_hitted::%{_uuid}%} to true
+				effectHit({_player}, {_target})
+
+			particleHelix({_bulletloc}, {_basevec}, {_rotatevec}, {_m})
+
+		exit loop if {_end} is set
+		particleBullet({_bulletloc})
+		if mod({_tick} - 1, {@sound-interval}) is 0:
+			soundFlight({_bulletloc}, {_tick})
+		wait a tick
+
+	particleEnd({_bulletloc})
+
+
+
+local function effectHit(player: player, target: entity):
+	set {_affected} to false
+	if kitCheckTeam({_player}, {_target}, false, true) is true:
+		kitDamage({_player}, {_target}, {@damage}, {@damage-cause})
+		set {_affected} to true
+	if effectMelody({_player}, {_target}) is true:
+		set {_affected} to true
+	stop if {_affected} is false
+
+	particleHit({_target})
+	soundHit({_player}, {_target})
+
+local function effectMelody(player: player, target: entity) :: boolean:
+	return false if checkEntityType({_target}, player) is false
+
+	set {_potiontype} to getKitStats({_player}, "MelodyEffect")
+	if {_potiontype} is regeneration:
+		set {_ally} to true
+		set {_text} to "§d§l再生能力"
+	else if {_potiontype} is resistance:
+		set {_ally} to true
+		set {_text} to "§e§l耐性"
+	else if {_potiontype} is speed:
+		set {_ally} to true
+		set {_text} to "§b§l俊敏"
+	else if {_potiontype} is weakness:
+		set {_ally} to false
+		set {_text} to "§8§l弱体化"
+	else if {_potiontype} is mining fatigue:
+		set {_ally} to false
+		set {_text} to "§7§l疲労"
+	else if {_potiontype} is slowness:
+		set {_ally} to false
+		set {_text} to "§8§l鈍足"
+	else:
+		return false
+
+	return false if kitCheckTeam({_target}, {_player}, {_ally}) is false
+
+	set {_tier} to {@melody-tier}
+	set {_tier} to {@melody-tier-fortissimo} if getKitStats({_player}, "Fortissimo") is true
+
+	applyEffect({_target}, {_potiontype}, {_tier}, {@melody-tick}, true, "none")
+	kitEffectDescription({_target}, {_text})
+	sendTimeBossbar_YELLOW({_target}, "Melody Effect", {@melody-tick})
+	return true
+
+
+
+local function noteColor() :: text:
+	add "lightblue" to {_colors::*}
+	add "cyan" to {_colors::*}
+	add "blue" to {_colors::*}
+	return a random element out of {_colors::*}
+
+local function dustColor() :: color:
+	add rgb(193, 228, 233) to {_colors::*}
+	add rgb(164, 214, 230) to {_colors::*}
+	add rgb(212, 240, 244) to {_colors::*}
+	add rgb(142, 202, 224) to {_colors::*}
+	add rgb(232, 248, 250) to {_colors::*}
+	return a random element out of {_colors::*}
+
+local function particleLaunch(loc: location):
+	set {_baseloc} to location 1 meter in front of {_loc}
+	set {_circles::*} to particleLocation_CircleV({_baseloc}, 8, 0.5)
+	loop {_circles::*}:
+		spawnParticle_Note(noteColor(), loop-value)
+
+	loop 12 times:
+		set {_el} to moveRandomLocation({_baseloc}, 0.4)
+		spawnParticle_Dust(dustColor(), 0.6, {_el})
+
+local function particleHelix(loc: location, basevec: vector, rotatevec: vector, m: number):
+	set {_rad} to {_m} * {@helix-speed}
+	loop 2 times:
+		set {_r} to {_rad} + 180 * loop-number
+		set {_vec} to {_rotatevec}
+		rotate {_vec} around {_basevec} by {_r}
+		set {_el} to {_loc} ~ {_vec}
+		spawnParticle_Dust(dustColor(), 0.5, {_el})
+
+local function particleBullet(loc: location):
+	spawnParticle_Note(noteColor(), {_loc})
+
+local function particleHit(entity: entity):
+	set {_baseloc} to location 1 meter above {_entity}
+	loop 8 times:
+		set {_el} to moveRandomLocation({_baseloc}, 0.8)
+		spawnParticle_Note(noteColor(), {_el})
+
+	loop 15 times:
+		set {_el} to moveRandomLocation({_baseloc}, 0.6)
+		spawnParticle_Dust(dustColor(), 0.7, {_el})
+
+local function particleEnd(loc: location):
+	loop 4 times:
+		set {_el} to moveRandomLocation({_loc}, 0.4)
+		spawnParticle_Note(noteColor(), {_el})
+
+	loop 12 times:
+		set {_vec} to randomVector(0.6)
+		set {_el} to {_loc} ~ {_vec}
+		spawnParticle_Dust(dustColor(), 0.5, {_el})
+
+
+
+local function soundLaunch(player: player):
+	playSound("block.note_block.flute", 1, 1, {_player})
+	playSound("block.note_block.flute", 1, 1.26, {_player})
+	playSound("block.note_block.flute", 1, 1.5, {_player})
+
+local function soundFlight(loc: location, tick: number):
+	add 1 to {_pitches::*}
+	add 1.12 to {_pitches::*}
+	add 1.26 to {_pitches::*}
+	add 1.33 to {_pitches::*}
+	add 1.5 to {_pitches::*}
+	add 1.68 to {_pitches::*}
+	add 1.89 to {_pitches::*}
+	add 2 to {_pitches::*}
+
+	set {_index} to floor(({_tick} - 1) / {@sound-interval})
+	set {_index} to mod({_index}, size of {_pitches::*}) + 1
+	playSound("block.note_block.flute", 0.6, {_pitches::%{_index}%}, {_loc})
+
+local function soundHit(player: player, entity: entity):
+	playSound("block.note_block.flute", 1, 2, {_entity})
+	playSound("block.note_block.flute", 0.6, 1.5, {_player}, true)
