@@ -1,54 +1,212 @@
 # weapon-name: Arcus Harp
 
+options:
+	weapon-name: "Arcus Harp"
+
+	# チャージ
+	# 最大出力に到達するまでのtick数 (2秒)
+	charge-max-tick: 40
+	# 発射に必要な最低出力 (0~1, Minecraftの弓と同じ0.1)
+	charge-min-power: 0.1
+	# チャージ中に音を鳴らす段階数 (最終段階はフルチャージ音)
+	charge-sound-step: 8
+	# アクションバーのゲージ数
+	charge-bar: 10
+
+	# 音の矢 (フルチャージ時の値, 出力に応じて変化)
+	# 1tickあたりの移動距離(m)
+	speed: 2
+	# 飛行tick数 (フルチャージで speed × lifetime = 100m)
+	lifetime: 50
+	# 1mあたりの下方向への曲がり量 (出力が低いほど 1/出力^2 倍で大きく曲がる)
+	gravity: 0.015
+	# 当たり判定の刻み幅(m)
+	hit-step: 0.1
+	# 当たり判定の半径(m) (対象の足元から1m上を中心とする)
+	hit-radius: 1
+	# 敵へのダメージ
+	damage: 2
+	damage-cause: "音矢"
+
+	# Melody Effect
+	melody-tick: 100
+	melody-tier: 1
+	melody-tier-fortissimo: 2
+
+	# 演出
+	# パーティクルを出す間隔(m)
+	particle-interval: 1
+	# 飛行中の音を鳴らす間隔(tick)
+	sound-interval: 2
+
 function kitEffect_ArcusHarp(player: player):
-	nameItemCT({_player}, "Arcus Harp")
+	set {_weapontool} to tool of {_player}
+
+	# 引き絞り (2秒経過後も離すまで継続)
+	set {_tick} to 0
+	set {_level} to 0
+	set {_true} to true
+	while {_true} is true:
+		set {_tool} to tool of {_player}
+		stop if {_tool} is not {_weapontool}
+
+		if checkEating({_player}) is false:
+			delete {_true}
+			continue
+
+		add 1 to {_tick}
+		set {_power} to chargePower({_tick})
+		effectCharge({_player}, {_power}, {_level})
+		set {_level} to floor({_power} * {@charge-sound-step})
+		wait a tick
+
+	set {_power} to chargePower({_tick})
+	stop if {_power} < {@charge-min-power}
+
+	nameItemCT({_player}, {@weapon-name})
+	effectShoot({_player}, {_power})
+
+
+
+# Minecraftの弓と同じ曲線で出力(0~1)を算出する
+local function chargePower(tick: number) :: number:
+	set {_t} to min({_tick} / {@charge-max-tick}, 1)
+	return ({_t} ^ 2 + 2 * {_t}) / 3
+
+local function effectCharge(player: player, power: number, prelevel: number):
+	set {_bar} to floor({_power} * {@charge-bar})
+	chargeActionBar({_player}, {_bar}, {@charge-bar})
+
+	set {_level} to floor({_power} * {@charge-sound-step})
+	stop if {_level} <= {_prelevel}
+
+	if {_level} >= {@charge-sound-step}:
+		soundComplete({_player})
+		particleComplete({_player})
+	else:
+		soundCharge({_player}, {_level})
+
+local function effectShoot(player: player, power: number):
 	set {_baseloc} to location of head of {_player}
+	set {_dir} to setVector({_baseloc}, location 1 meter in front of {_baseloc})
+
+	# 出力に応じて速度と曲がり方を変える (飛行時間は一定のため飛距離は速度に比例)
+	set {_speed} to {@speed} * {_power}
+	set {_gravity} to {@gravity} / ({_power} ^ 2)
+
+	# 1tickあたりの移動を刻み幅ごとに分割して判定する
+	set {_stepCount} to ceil({_speed} / {@hit-step})
+	set {_stepMove} to {_speed} / {_stepCount}
+	set {_movevec} to vector({_stepMove}, {_stepMove}, {_stepMove})
+	set {_fall} to {_gravity} * {_stepMove} * -1
+	set {_gravityvec} to vector(0, {_fall}, 0)
+
+	soundShoot({_player}, {_power})
+
 	set {_m} to 0
-	set {_gravity} to vector(0, -0.15, 0)
-	set {_ok} to true
-	kitSound_ArcusHarp({_player}, {_baseloc}, 0)
-	while {_ok} is true:
-		if {_m} > 100:
-			delete {_ok}
-			continue
-		if block at {_baseloc} is not passable:
-			delete {_ok}
-			continue
-		set {_vector} to setVector({_baseloc}, location 100 meters in front of {_baseloc}, 100)
-		set {_vector} to {_vector} + {_gravity}
-		set {_baseloc} to setDirToVec({_baseloc}, {_vector})
-		set {_el} to location 0.1 meters in front of {_baseloc}
-		set {_baseloc} to {_el}
-		add 0.1 to {_m}
-		loop all entities in radius 3 around {_baseloc}:
-			kitCheckTeam({_player}, loop-entity, false, true) is true
-			{_hit.%uuid of loop-entity%} is not set
-			set {_loc.entity} to location 1 meter above loop-entity
-			set {_distance} to distance between {_baseloc} and {_loc.entity}
-			if {_distance} <= 1:
-				set {_hit.%uuid of loop-entity%} to true
-				kitDamage({_player}, loop-entity, 1.5, "音矢")
-				kitParticle_ArcusHarp_Hit({_player}, loop-entity)
-		if mod({_m}, 1) is 0 or 1:
-			kitParticle_ArcusHarp({_el}, {_m})
-		if mod({_m}, 14) is 0 or 14:
-			add 1 to {_pitch.value}
-			kitSound_ArcusHarp({_player}, {_el}, {_pitch.value})
-		if mod({_m}, 2) is 0 or 2:
-			wait a tick
+	set {_nextparticle} to {@particle-interval}
+	set {_tick} to 0
+	set {_bulletloc} to {_baseloc}
+	loop {@lifetime} times:
+		add 1 to {_tick}
+		loop {_stepCount} times:
+			set {_dir} to {_dir} + {_gravityvec}
+			set {_dir} to normalized {_dir}
+			set {_bulletloc} to {_bulletloc} ~ ({_dir} * {_movevec})
+			add {_stepMove} to {_m}
+
+			# block hit check
+			if block at {_bulletloc} is not passable:
+				set {_end} to true
+				exit loop
+
+			# entity hit check (貫通)
+			loop all entities in radius 3 around {_bulletloc}:
+				set {_target} to loop-entity
+				continue if {_target} is {_player}
+				set {_uuid} to uuid of {_target}
+				continue if {_hitted::%{_uuid}%} is set
+				set {_center} to location 1 meter above {_target}
+				continue if distance between {_bulletloc} and {_center} > {@hit-radius}
+				set {_hitted::%{_uuid}%} to true
+				effectHit({_player}, {_target}, {_power})
+
+			if {_m} >= {_nextparticle}:
+				add {@particle-interval} to {_nextparticle}
+				set {_el} to setDirToVec({_bulletloc}, {_dir})
+				particleArrow({_el}, {_m})
+
+		exit loop if {_end} is set
+		if mod({_tick} - 1, {@sound-interval}) is 0:
+			soundFlight({_player}, {_bulletloc}, {_tick})
+		wait a tick
+
+local function effectHit(player: player, target: entity, power: number):
+	set {_affected} to false
+	if kitCheckTeam({_player}, {_target}, false, true) is true:
+		set {_damage} to {@damage} * {_power}
+		kitDamage({_player}, {_target}, {_damage}, {@damage-cause})
+		set {_affected} to true
+	if effectMelody({_player}, {_target}) is true:
+		set {_affected} to true
+	stop if {_affected} is false
+
+	particleHit({_target})
+	soundHit({_player}, {_target})
+
+local function effectMelody(player: player, target: entity) :: boolean:
+	return false if checkEntityType({_target}, player) is false
+
+	set {_potiontype} to getKitStats({_player}, "MelodyEffect")
+	if {_potiontype} is regeneration:
+		set {_ally} to true
+		set {_text} to "§d§l再生能力"
+	else if {_potiontype} is resistance:
+		set {_ally} to true
+		set {_text} to "§e§l耐性"
+	else if {_potiontype} is speed:
+		set {_ally} to true
+		set {_text} to "§b§l俊敏"
+	else if {_potiontype} is weakness:
+		set {_ally} to false
+		set {_text} to "§8§l弱体化"
+	else if {_potiontype} is mining fatigue:
+		set {_ally} to false
+		set {_text} to "§7§l疲労"
+	else if {_potiontype} is slowness:
+		set {_ally} to false
+		set {_text} to "§8§l鈍足"
+	else:
+		return false
+
+	return false if kitCheckTeam({_target}, {_player}, {_ally}) is false
+
+	set {_tier} to {@melody-tier}
+	set {_tier} to {@melody-tier-fortissimo} if getKitStats({_player}, "Fortissimo") is true
+
+	applyEffect({_target}, {_potiontype}, {_tier}, {@melody-tick}, true, "none")
+	kitEffectDescription({_target}, {_text})
+	sendTimeBossbar_YELLOW({_target}, "Melody Effect", {@melody-tick})
+	return true
 
 
 
-local function kitParticle_ArcusHarp(loc: location, value: number):
+local function particleArrow(loc: location, m: number):
 	set {_yaw} to yaw of {_loc} / 360
-	set {_truevalue} to {_yaw} + {_value} / 100
+	set {_truevalue} to {_yaw} + {_m} / 100
 	set {_circles::*} to particleLocation_CircleV({_loc}, 10, 1)
 	loop {_circles::*}:
 		spawnParticle_NoteOption({_truevalue}, loop-value)
 
-local function kitParticle_ArcusHarp_Hit(player: player, entity: entity):
-	playSound("block.note_block.bell", 1, 0.5, {_entity})
-	playSound("block.note_block.bell", 1, 1, {_player}, true)
+local function particleComplete(player: player):
+	set {_baseloc} to location of head of {_player}
+	set {_baseloc} to location 1 meter in front of {_baseloc}
+	set {_yaw} to yaw of {_baseloc} / 360
+	set {_circles::*} to particleLocation_CircleV({_baseloc}, 8, 0.5)
+	loop {_circles::*}:
+		spawnParticle_NoteOption({_yaw}, loop-value)
+
+local function particleHit(entity: entity):
 	set {_yaw} to (yaw of {_entity}) / 360
 	loop 10 times:
 		set {_el} to location of {_entity}
@@ -58,43 +216,80 @@ local function kitParticle_ArcusHarp_Hit(player: player, entity: entity):
 		spawnParticle_NoteOption({_yaw}, {_el})
 
 
-local function kitSound_ArcusHarp(player: player, loc: location, value: number):
-	if {_value} is 0:
-		set {_pitch.high} to 2
-		set {_pitch.mid} to 1.68
-		set {_pitch.low} to 1.33
-	else if {_value} is 1:
-		set {_pitch.high} to 2
-		set {_pitch.mid} to 1.68
-		set {_pitch.low} to 1.33
-	else if {_value} is 2:
-		set {_pitch.high} to 2
-		set {_pitch.mid} to 1.78
-		set {_pitch.low} to 1.33
-	else if {_value} is 3:
-		set {_pitch.high} to 2
-		set {_pitch.mid} to 1.78
-		set {_pitch.low} to 1.33
-	else if {_value} is 4:
-		set {_pitch.high} to 2
-		set {_pitch.mid} to 1.5
-		set {_pitch.low} to 1.33
-	else if {_value} is 5:
-		set {_pitch.high} to 2
-		set {_pitch.mid} to 1.5
-		set {_pitch.low} to 1.33
-	else if {_value} is 6:
-		set {_pitch.high} to 2
-		set {_pitch.mid} to 1.68
-		set {_pitch.low} to 1.33
-	else:
-		set {_pitch.high} to 2
-		set {_pitch.mid} to 1.68
-		set {_pitch.low} to 1.33
-	playSound("block.note_block.harp", 1, {_pitch.high}, {_loc})
-	playSound("block.note_block.harp", 1, {_pitch.mid}, {_loc})
-	playSound("block.note_block.harp", 1, {_pitch.low}, {_loc})
-	playSound("block.note_block.harp", 0.5, {_pitch.high}, {_player}, true)
-	playSound("block.note_block.harp", 0.5, {_pitch.mid}, {_player}, true)
-	playSound("block.note_block.harp", 0.5, {_pitch.low}, {_player}, true)
 
+# F#メジャーペンタトニック (音符ブロックのピッチ)
+local function harpScale() :: numbers:
+	add 0.5 to {_pitches::*}
+	add 0.561 to {_pitches::*}
+	add 0.63 to {_pitches::*}
+	add 0.749 to {_pitches::*}
+	add 0.841 to {_pitches::*}
+	add 1 to {_pitches::*}
+	add 1.122 to {_pitches::*}
+	add 1.26 to {_pitches::*}
+	add 1.498 to {_pitches::*}
+	add 1.682 to {_pitches::*}
+	add 2 to {_pitches::*}
+	return {_pitches::*}
+
+# 引き絞り: 弦を1本ずつ爪弾くように音階を上げる
+local function soundCharge(player: player, level: number):
+	set {_pitches::*} to harpScale()
+	set {_index} to {_level} + 3
+	playSound("block.note_block.harp", 0.6, {_pitches::%{_index}%}, {_player}, true)
+
+# フルチャージ: 和音をアルペジオで鳴らす
+local function soundComplete(player: player):
+	add 1 to {_pitches::*}
+	add 1.26 to {_pitches::*}
+	add 1.498 to {_pitches::*}
+	add 2 to {_pitches::*}
+	loop {_pitches::*}:
+		playSound("block.note_block.harp", 0.8, loop-value, {_player}, true)
+		wait a tick
+
+# 発射: 出力が高いほど高音まで駆け上がるグリッサンド
+local function soundShoot(player: player, power: number):
+	set {_pitches::*} to harpScale()
+	set {_end} to 5 + round({_power} * 6)
+	set {_start} to {_end} - 4
+	loop 5 times:
+		set {_index} to {_start} + loop-number - 1
+		playSound("block.note_block.harp", 1, {_pitches::%{_index}%}, {_player})
+		wait a tick
+
+# 飛行中: I-V-vi-IV の分散和音を奏でる
+local function soundFlight(player: player, loc: location, tick: number):
+	# I (F#)
+	add 1 to {_pitches::*}
+	add 1.26 to {_pitches::*}
+	add 1.498 to {_pitches::*}
+	add 2 to {_pitches::*}
+	# V (C#)
+	add 0.749 to {_pitches::*}
+	add 0.944 to {_pitches::*}
+	add 1.122 to {_pitches::*}
+	add 1.498 to {_pitches::*}
+	# vi (D#m)
+	add 0.841 to {_pitches::*}
+	add 1 to {_pitches::*}
+	add 1.26 to {_pitches::*}
+	add 1.682 to {_pitches::*}
+	# IV (B)
+	add 0.667 to {_pitches::*}
+	add 0.841 to {_pitches::*}
+	add 1 to {_pitches::*}
+	add 1.335 to {_pitches::*}
+
+	set {_index} to floor(({_tick} - 1) / {@sound-interval})
+	set {_index} to mod({_index}, size of {_pitches::*}) + 1
+	playSound("block.note_block.harp", 0.8, {_pitches::%{_index}%}, {_loc})
+	playSound("block.note_block.harp", 0.4, {_pitches::%{_index}%}, {_player}, true)
+
+# ヒット: 高音の和音を素早く鳴らす
+local function soundHit(player: player, entity: entity):
+	playSound("block.note_block.harp", 0.6, 2, {_player}, true)
+	playSound("block.note_block.harp", 0.6, 1.498, {_player}, true)
+	playSound("block.note_block.harp", 1, 1.498, {_entity})
+	wait a tick
+	playSound("block.note_block.harp", 1, 2, {_entity})
