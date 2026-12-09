@@ -1,5 +1,11 @@
 # weapon-name: Roulade Chime
 
+options:
+	# Melody Effect
+	melody-tick: 100
+	melody-tier: 1
+	melody-tier-fortissimo: 2
+
 function kitEffect_RouladeChime(player: player):
 	nameItemCT({_player}, "Roulade Chime")
 	set {_baseloc} to location of head of {_player}
@@ -13,8 +19,11 @@ function kitEffect_RouladeChime(player: player):
 
 local function kitEffect_RouladeChime_Beam(player: player, loc: location):
 	set {_dis} to 100
+	# 敵味方問わず最も近い対象を狙う
 	loop all entities in radius 10 around {_loc}:
-		kitCheckTeam({_player}, loop-entity, false, true) is true
+		continue if loop-entity is {_player}
+		if kitCheckTeam({_player}, loop-entity, false, true) is false:
+			continue if kitCheckTeam(loop-entity, {_player}, true) is false
 		set {_playerloc} to location 1 meter above loop-entity
 		set {_d} to distance between {_loc} and {_playerloc}
 		if {_d} < {_dis}:
@@ -30,13 +39,54 @@ local function kitEffect_RouladeChime_Beam(player: player, loc: location):
 		set {_hit::*} to checkHitEntities({_el})
 		loop {_hit::*}:
 			set {_t} to loop-value-2
-			kitCheckTeam({_t}, {_player}, false, true) is true
-			{_damaged.%uuid of {_t}%} is not set
+			continue if {_t} is {_player}
+			continue if {_damaged.%uuid of {_t}%} is set
 			set {_damaged.%uuid of {_t}%} to true
-			kitDamage({_player}, {_t}, 1, "装飾音")
-			kitParticle_RouladeChime_Hit({_t})
+			kitEffect_RouladeChime_Hit({_player}, {_t})
 		if mod(loop-number, 5) is 0 or 5:
 			wait a tick
+
+local function kitEffect_RouladeChime_Hit(player: player, target: entity):
+	if kitCheckTeam({_player}, {_target}, false, true) is true:
+		kitDamage({_player}, {_target}, 1, "装飾音")
+		kitParticle_RouladeChime_Hit({_target})
+	if kitEffect_RouladeChime_Melody({_player}, {_target}) is true:
+		kitParticle_RouladeChime_Melody({_target})
+
+local function kitEffect_RouladeChime_Melody(player: player, target: entity) :: boolean:
+	return false if checkEntityType({_target}, player) is false
+
+	set {_potiontype} to getKitStats({_player}, "MelodyEffect")
+	if {_potiontype} is regeneration:
+		set {_ally} to true
+		set {_text} to "§d§l再生能力"
+	else if {_potiontype} is resistance:
+		set {_ally} to true
+		set {_text} to "§e§l耐性"
+	else if {_potiontype} is speed:
+		set {_ally} to true
+		set {_text} to "§b§l俊敏"
+	else if {_potiontype} is weakness:
+		set {_ally} to false
+		set {_text} to "§8§l弱体化"
+	else if {_potiontype} is mining fatigue:
+		set {_ally} to false
+		set {_text} to "§7§l疲労"
+	else if {_potiontype} is slowness:
+		set {_ally} to false
+		set {_text} to "§8§l鈍足"
+	else:
+		return false
+
+	return false if kitCheckTeam({_target}, {_player}, {_ally}) is false
+
+	set {_tier} to {@melody-tier}
+	set {_tier} to {@melody-tier-fortissimo} if getKitStats({_player}, "Fortissimo") is true
+
+	applyEffect({_target}, {_potiontype}, {_tier}, {@melody-tick}, true, "none")
+	kitEffectDescription({_target}, {_text})
+	sendTimeBossbar_YELLOW({_target}, "Melody Effect", {@melody-tick})
+	return true
 
 
 
@@ -88,3 +138,26 @@ local function kitParticle_RouladeChime_Hit(entity: entity):
 		add a random number between -1 and 1 to y of {_el}
 		add a random number between -1 and 1 to z of {_el}
 		spawnParticle_Note("purple", {_el})
+
+local function kitColor_RouladeChime_Melody() :: color:
+	add rgb(235, 110, 165) to {_colors::*}
+	add rgb(244, 150, 190) to {_colors::*}
+	add rgb(226, 90, 150) to {_colors::*}
+	add rgb(250, 185, 210) to {_colors::*}
+	add rgb(240, 130, 180) to {_colors::*}
+	return a random element out of {_colors::*}
+
+# Melody Effect付与: 対象の周囲を螺旋状に昇る音色と和音
+local function kitParticle_RouladeChime_Melody(entity: entity):
+	set {_baseloc} to location of {_entity}
+	playSound("block.note_block.chime", 0.8, 1.19, {_baseloc})
+	playSound("block.note_block.chime", 0.8, 1.78, {_baseloc})
+
+	set {_spiral::*} to particleLocation_Spiral({_baseloc}, 12, 0.8, 0.7, 2)
+	loop {_spiral::*}:
+		spawnParticle_Dust(kitColor_RouladeChime_Melody(), 0.6, loop-value)
+
+	set {_headloc} to location 2.3 meters above {_entity}
+	loop 3 times:
+		set {_el} to moveRandomLocation({_headloc}, 0.4)
+		spawnParticle_Note("pink", {_el})
