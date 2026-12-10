@@ -1,10 +1,46 @@
-# Farmerのスキル Ver1.0.0
+# Farmerのスキル Ver2.0.0
+# 用語
+# - 作物  : ブロック(ディスプレイ)状態のもの
+# - 収穫物: アイテム状態のもの
 
 options:
+	# 成長
 	growth-complete-tick: 300
-	crop-exist-tick: 200
+
+	# 制限時間 (作物は満成長時からカウント開始)
+	crop-lifetime-tick: 600
+	harvest-extra-tick: 600  # 収穫物の制限時間 = 作物の残制限時間 + この値
+	lifetime-warning-tick: 100  # 残り制限時間がこの値以下になると枯れかけの演出
+
+	# 切り替え (true: 有効 / false: 無効)
+	enemy-cut-break: true  # 敵が刈り取ると作物が破壊される
+	harvest-keep-on-death: true  # 設置者の死亡時も収穫物を残す (死亡中は収穫時点のチームで判定)
+
+	# 作物(満成長)を通過した際の効果
+	wheat-speed-tick: 100
+	wheat-slowness-tick: 100
+	potato-damage: 0.5
+	carrot-regeneration-tick: 100
+	beetroot-strength-tick: 100
+
+	# 収穫物の効果倍率 (作物の効果に対する倍率)
+	harvest-tick-multiplier: 2
+	harvest-damage-multiplier: 2
+
+	# レア収穫物 (刈り取り時のみドロップ / 下記の値に収穫物の効果倍率が掛かる)
+	rare-chance: 20
+	poisonous-potato-damage: 0.25
+	poisonous-potato-poison-tick: 60
+	golden-carrot-regeneration-tick: 100
+
+	# 処理間隔 (負荷軽減用 / 値を大きくするほど軽いが精度が落ちる)
+	process-interval-tick: 5  # 成長・制限時間の処理間隔 (1回でこのtick分進める)
+	walk-interval-tick: 2  # 通過判定の処理間隔
 
 import:
+	java.util.ArrayList
+	java.util.HashMap
+	org.bukkit.persistence.PersistentDataType
 	org.bukkit.Registry
 	org.bukkit.Material
 	org.bukkit.NamespacedKey
@@ -19,6 +55,118 @@ import:
 # 作物成長完了時間を返す関数
 function getGrowthCompleteTick_Farmer() :: number:
 	return {@growth-complete-tick}
+
+
+
+# 作物/収穫物の登録管理
+# - {-FarmerCrops}    : 作物(BlockDisplay)の一覧
+# - {-FarmerCropMap}  : ブロック座標 → その座標の作物一覧 (通過判定用)
+# - {-FarmerHarvests} : 収穫物(Item)の一覧
+# 全作物/収穫物を下記の中央ループ1本でまとめて処理する
+# (中央ループは作物/収穫物が登録された時に起動し、全て無くなると自動で停止する)
+on load:
+	setupRegistry_Farmer()
+
+	# 再読み込み時: 既に存在する作物/収穫物を再登録
+	loop all entities:
+		set {_entity} to loop-entity
+		set {_pdc} to {_entity}.getPersistentDataContainer()
+		if {_pdc}.has({-FarmerNK::crop-type}, PersistentDataType.STRING) is true:
+			set {_type} to {_pdc}.get({-FarmerNK::crop-type}, PersistentDataType.STRING)
+			registerCrop({_entity}) if {_type} is not "sapling"  # Ripe Plantの苗木は対象外
+		else if {_pdc}.has({-FarmerNK::harvest-lifetime}, PersistentDataType.DOUBLE) is true:
+			registerHarvest({_entity})
+
+local function setupRegistry_Farmer():
+	set {-FarmerCrops} to new ArrayList()
+	set {-FarmerCropMap} to new HashMap()
+	set {-FarmerHarvests} to new ArrayList()
+
+	# 再読み込み前に動いていた中央ループを停止させる (IDが変わると停止)
+	set {-FarmerTickerId} to "%a random uuid%"
+	delete {-FarmerTicking}
+
+	# NamespacedKeyのキャッシュ (毎回生成しないため)
+	loop "farmer-planted-by", "crop-type", "growth-progress", "growing-tick", "crop-age", "crop-lifetime", "crop-lifetime-max", "lifetime-speed", "harvest-lifetime", "harvest-lifetime-max", "farmer-harvest" and "summon-player":
+		set {-FarmerNK::%loop-value%} to new NamespacedKey("leafgreen", loop-value)
+
+# 数値データを高速に取得する関数 (double型で保存 / 型が異なる場合は通常の取得にフォールバック)
+local function getNum_Farmer(holder: entity, key: text) :: number:
+	set {_pdc} to {_holder}.getPersistentDataContainer()
+	set {_nk} to {-FarmerNK::%{_key}%}
+	return {_pdc}.get({_nk}, PersistentDataType.DOUBLE) if {_pdc}.has({_nk}, PersistentDataType.DOUBLE) is true
+	return getPersistentData({_holder}, {_key})
+
+# 文字列データを高速に取得する関数
+local function getStr_Farmer(holder: entity, key: text) :: text:
+	set {_pdc} to {_holder}.getPersistentDataContainer()
+	return {_pdc}.get({-FarmerNK::%{_key}%}, PersistentDataType.STRING)
+
+# ブロック座標のキーを返す関数
+local function getBlockKey_Farmer(loc: location) :: text:
+	set {_world} to {_loc}.getWorld().getName()
+	set {_x} to {_loc}.getBlockX()
+	set {_y} to {_loc}.getBlockY()
+	set {_z} to {_loc}.getBlockZ()
+	return "%{_world}%:%{_x}%:%{_y}%:%{_z}%"
+
+local function registerCrop(display: entity):
+	setupRegistry_Farmer() if {-FarmerCrops} is not set
+	{-FarmerCrops}.add({_display})
+
+	set {_key} to getBlockKey_Farmer(location of {_display})
+	set {_list} to {-FarmerCropMap}.get({_key})
+	if {_list} is not set:
+		set {_list} to new ArrayList()
+		{-FarmerCropMap}.put({_key}, {_list})
+	{_list}.add({_display})
+
+	startTicker_Farmer()
+
+local function unregisterCrop(display: entity):
+	stop if {-FarmerCrops} is not set
+	{-FarmerCrops}.remove({_display})
+
+	set {_key} to getBlockKey_Farmer(location of {_display})
+	set {_list} to {-FarmerCropMap}.get({_key})
+	stop if {_list} is not set
+	{_list}.remove({_display})
+	{-FarmerCropMap}.remove({_key}) if {_list}.isEmpty() is true
+
+local function registerHarvest(item: entity):
+	setupRegistry_Farmer() if {-FarmerHarvests} is not set
+	{-FarmerHarvests}.add({_item})
+
+	startTicker_Farmer()
+
+# 中央ループ (作物/収穫物が1つ以上ある間だけ動作する / 既に動作中なら何もしない)
+local function startTicker_Farmer():
+	stop if {-FarmerTicking} is true
+	set {-FarmerTicking} to true
+	set {_id} to {-FarmerTickerId}
+
+	set {_tick} to 0
+	set {_running} to true
+	while {_running} is true:
+		wait a tick
+		# 再読み込みで新しいループに置き換わった場合は停止
+		stop if {-FarmerTickerId} is not {_id}
+
+		add 1 to {_tick}
+		if mod({_tick}, {@process-interval-tick}) is 0:
+			processCrops_Farmer()
+			processHarvests_Farmer()
+		if mod({_tick}, {@walk-interval-tick}) is 0:
+			processWalk_Farmer()
+
+		# 作物/収穫物が全て無くなったら停止
+		if all:
+			{-FarmerCrops}.isEmpty() is true
+			{-FarmerHarvests}.isEmpty() is true
+		then:
+			set {_running} to false
+
+	delete {-FarmerTicking}
 
 # 武器ドロップ時に作物を変更する効果
 on drop:
@@ -60,8 +208,8 @@ local function getCropItem(crop: text) :: item:
 
 
 
-# 指定した地点に作物を植える関数
-function plantCrop_Farmer(player: player, locs: locations, crop: text = "non-selected"):
+# 指定した地点に作物を植える関数 (grown: trueで満成長状態で設置)
+function plantCrop_Farmer(player: player, locs: locations, crop: text = "non-selected", grown: boolean = false):
 	stop if getGameType({_player}) is not "Kit"
 	set {_statsName} to "Farmer-PlantedLocations"
 	set {_crop} to checkFarmerCrop({_player}) if {_crop} is "non-selected"
@@ -74,12 +222,12 @@ function plantCrop_Farmer(player: player, locs: locations, crop: text = "non-sel
 		stop if {_currentCrops}.contains({_plantloc}) is true
 
 		{_currentCrops}.add({_plantloc})
-		placeCropDisplay({_player}, {_plantloc}, {_crop})
+		placeCropDisplay({_player}, {_plantloc}, {_crop}, {_grown})
 
 	setKitStats({_player}, {_statsName}, {_currentCrops})
 
-# 作物Entityを設置及び成長観察開始を行う関数
-local function placeCropDisplay(player: player, loc: location, crop: text):
+# 作物Entityを設置及び監視開始を行う関数
+local function placeCropDisplay(player: player, loc: location, crop: text, grown: boolean):
 	set {_display} to spawnEntity(block display, {_loc})
 	set {_interaction} to spawnEntity(interaction, {_loc})
 
@@ -88,21 +236,26 @@ local function placeCropDisplay(player: player, loc: location, crop: text):
 	set {_uuid} to "%uuid of {_player}%"
 	setPersistentData({_display}, "farmer-planted-by", {_uuid})
 	setPersistentData({_display}, "crop-type", {_crop})
-	setPersistentData({_display}, "growth-progress", 0)
-	setPersistentData({_display}, "growing-tick", 1)
-	setPersistentData({_display}, "crop-age", 0)
+	# 数値は高速取得のため全てdouble型で保存する
+	setPersistentData({_display}, "growth-progress", 0, "double")
+	setPersistentData({_display}, "growing-tick", 1, "double")
+	setPersistentData({_display}, "crop-age", 0, "double")
+	setPersistentData({_display}, "lifetime-speed", 1, "double")
+	setPersistentData({_display}, "effect-tier", 1, "double")
+
+	set {_age} to 0
+	if {_grown} is true:
+		set {_age} to 3
+		setPersistentData({_display}, "growth-progress", {@growth-complete-tick}, "double")
+		setPersistentData({_display}, "crop-age", 3, "double")
+		startCropLifetime({_display})
 
 	setBrightness({_display})
 	{_display}.setTeleportDuration(1)
 	{_display}.setInterpolationDuration(1)
 	{_display}.setViewRange(1000)
-	
-	set {_block} to Material.WHEAT if {_crop} is "wheat"
-	set {_block} to Material.POTATOES if {_crop} is "potato"
-	set {_block} to Material.CARROTS if {_crop} is "carrot"
-	set {_block} to Material.BEETROOTS if {_crop} is "beetroot"
-	set {_block} to {_block}.createBlockData()
-	setDisplayBlock({_display}, {_block})
+
+	setDisplayBlock({_display}, getCropBlockData({_crop}, {_age}))
 
 	set {_rotation} to getQuaternionf(0, 0, 0, 1)
 	set {_scale} to getVector3f(1, 1, 1)
@@ -115,86 +268,270 @@ local function placeCropDisplay(player: player, loc: location, crop: text):
 	# Interaction Settings
 	setGameType({_interaction})
 	setPersistentData({_interaction}, "crop-interaction", true)
-	setPersistentData({_interaction}, "breakable-ally", true)
+	setPersistentData({_interaction}, "breakable-planter", true)
+	setPersistentData({_interaction}, "breakable-ally", false)
 	setPersistentData({_interaction}, "breakable-enemy", true)
 
 	{_interaction}.setInteractionHeight(1.0)
 	{_interaction}.setInteractionWidth(1.0)
 	{_interaction}.setResponsive(false)
 
-	# Start Growing Process
-	startGrowingCrop({_player}, {_display})
+	# 中央ループの処理対象に登録
+	registerCrop({_display})
 
-# 作物の成長観察を行う関数
-local function startGrowingCrop(player: player, display: entity):
-	set {_growth} to 0
-	set {_blockGrowStep.3} to {@growth-complete-tick}
-	set {_blockGrowStep.1} to (({_blockGrowStep.3}) / 3)
-	set {_blockGrowStep.2} to (({_blockGrowStep.1}) * 2)
+# 作物の種類と成長段階(0~3)からBlockDataを返す関数
+local function getCropBlockData(crop: text, age: number) :: object:
+	set {_material} to Material.WHEAT if {_crop} is "wheat"
+	set {_material} to Material.POTATOES if {_crop} is "potato"
+	set {_material} to Material.CARROTS if {_crop} is "carrot"
+	set {_material} to Material.BEETROOTS if {_crop} is "beetroot"
+	set {_blockData} to {_material}.createBlockData()
 
-	set {_crop} to getPersistentData({_display}, "crop-type")
-	set {_blockData} to Material.WHEAT if {_crop} is "wheat"
-	set {_blockData} to Material.POTATOES if {_crop} is "potato"
-	set {_blockData} to Material.CARROTS if {_crop} is "carrot"
-	set {_blockData} to Material.BEETROOTS if {_crop} is "beetroot"
-	set {_blockData} to {_blockData}.createBlockData()
+	set {_ageMap::1} to 0
+	set {_ageMap::2} to 2
+	set {_ageMap::3} to 4
+	set {_ageMap::4} to 7
+	if {_crop} is "beetroot":
+		set {_ageMap::2} to 1
+		set {_ageMap::3} to 2
+		set {_ageMap::4} to 3
 
-	set {_growing} to true
-	loop {_blockGrowStep.3} times:
-		wait a tick
-		if {_display}.isDead():
-			set {_growing} to false
-			stop
-		
-		# 成長進歩の更新
-		set {_nowGrowing} to getPersistentData({_display}, "growth-progress")
-		set {_growth} to {_nowGrowing} if {_growth} is not {_nowGrowing}
-		set {_growTick} to getPersistentData({_display}, "growing-tick")
-		add {_growTick} to {_growth}
+	set {_index} to {_age} + 1
+	{_blockData}.setAge({_ageMap::%{_index}%})
+	return {_blockData}
 
-		setPersistentData({_display}, "growth-progress", {_growth})
+# 作物の制限時間のカウントを開始する関数
+local function startCropLifetime(display: entity):
+	setPersistentData({_display}, "crop-lifetime", {@crop-lifetime-tick}, "double")
+	setPersistentData({_display}, "crop-lifetime-max", {@crop-lifetime-tick}, "double")
 
-		# 見た目の更新 (作物変化)
-		set {_nowCrop} to getPersistentData({_display}, "crop-type")
-		if {_nowCrop} is not {_crop}:
-			set {_crop} to {_nowCrop}
-			set {_newBlockData} to Material.WHEAT if {_crop} is "wheat"
-			set {_newBlockData} to Material.POTATOES if {_crop} is "potato"
-			set {_newBlockData} to Material.CARROTS if {_crop} is "carrot"
-			set {_newBlockData} to Material.BEETROOTS if {_crop} is "beetroot"
-			set {_newBlockData} to {_newBlockData}.createBlockData()
-			set {_blockData} to {_newBlockData}
+# 作物の種類を変更する関数 (Selective Breeding等から使用 / 見た目も即時更新)
+function setCropType_Farmer(display: entity, crop: text):
+	set {_before} to getStr_Farmer({_display}, "crop-type")
+	setPersistentData({_display}, "crop-type", {_crop})
+	stop if {_before} is "sapling"  # Ripe Plantの苗木は見た目を変えない (従来通り)
+	set {_age} to getNum_Farmer({_display}, "crop-age")
+	set {_age} to 0 if {_age} is not set
+	setDisplayBlock({_display}, getCropBlockData({_crop}, {_age}))
 
-		# 見た目の更新 (成長過程)
-		set {_age.0} to 0
-		set {_age.1} to 2
-		set {_age.1} to 1 if {_crop} is "beetroot"
-		set {_age.2} to 4
-		set {_age.2} to 2 if {_crop} is "beetroot"
-		set {_age.3} to 7
-		set {_age.3} to 3 if {_crop} is "beetroot"
+# 数値データを高速に保存する関数 (double型)
+local function setNum_Farmer(holder: entity, key: text, value: number):
+	{_holder}.getPersistentDataContainer().set({-FarmerNK::%{_key}%}, PersistentDataType.DOUBLE, {_value}.doubleValue())
 
-		set {_looping} to true
-		while {_looping} is true:
-			set {_cropAge} to getPersistentData({_display}, "crop-age")
-			set {_checkAge} to {_cropAge} + 1
+# 作物の成長・制限時間を処理する関数 (中央ループからprocess-interval-tickごとに呼び出し)
+local function processCrops_Farmer():
+	set {_interval} to {@process-interval-tick}
+	loop ...{-FarmerCrops}.toArray():
+		set {_display} to loop-value
+		if {_display}.isDead() is true:
+			unregisterCrop({_display})
+			continue
+		if {_display}.getPassengers().isEmpty() is true:
+			removeCrop({_display})
+			continue
 
-			if {_growth} >= {_blockGrowStep.%{_checkAge}%}:
-				setPersistentData({_display}, "crop-age", {_checkAge})
-				set {_newBlockData} to {_blockData} if {_newBlockData} is not set
-				{_newBlockData}.setAge({_age.%{_checkAge}%})
-				set {_looping} to false if {_checkAge} >= 3
-			else:
-				set {_looping} to false
+		set {_age} to getNum_Farmer({_display}, "crop-age")
 
-		# Display変更
-		setDisplayBlock({_display}, {_newBlockData}) if {_newBlockData} is set
-		delete {_newBlockData}
+		# 成長
+		if {_age} < 3:
+			set {_newAge} to updateCropGrowth({_display}, {_age}, {_interval})
+			continue if {_newAge} is {_age}
 
-		# 成長完了時
-		if {_growth} >= {_blockGrowStep.3}:
-			set {_growing} to false
-			stop
+			set {_crop} to getStr_Farmer({_display}, "crop-type")
+			setDisplayBlock({_display}, getCropBlockData({_crop}, {_newAge}))
+			if {_newAge} >= 3:
+				startCropLifetime({_display})
+				particleRipe({_display})
+			continue
+
+		# 制限時間
+		set {_life} to getNum_Farmer({_display}, "crop-lifetime")
+		if {_life} is not set:
+			startCropLifetime({_display})
+			continue
+		set {_speed} to getNum_Farmer({_display}, "lifetime-speed")
+		set {_speed} to 1 if {_speed} is not set
+		set {_life} to {_life} - ({_speed} * {_interval})
+		setNum_Farmer({_display}, "crop-lifetime", {_life})
+
+		if {_life} <= 0:
+			particleWither({_display})
+			soundWither({_display})
+			removeCrop({_display})
+			continue
+		particleWarning({_display}) if {_life} <= {@lifetime-warning-tick}
+
+# 成長の進行を行う関数 (新しい成長段階を返す)
+local function updateCropGrowth(display: entity, age: number, interval: number) :: number:
+	set {_growth} to getNum_Farmer({_display}, "growth-progress")
+	set {_growth} to 0 if {_growth} is not set
+	set {_growTick} to getNum_Farmer({_display}, "growing-tick")
+	set {_growTick} to 1 if {_growTick} is not set
+	set {_growth} to {_growth} + ({_growTick} * {_interval})
+	setNum_Farmer({_display}, "growth-progress", {_growth})
+
+	set {_step.1} to {@growth-complete-tick} / 3
+	set {_step.2} to {_step.1} * 2
+	set {_step.3} to {@growth-complete-tick}
+
+	set {_newAge} to {_age}
+	set {_newAge} to 1 if {_growth} >= {_step.1}
+	set {_newAge} to 2 if {_growth} >= {_step.2}
+	set {_newAge} to 3 if {_growth} >= {_step.3}
+	set {_newAge} to {_age} if {_newAge} < {_age}
+	setNum_Farmer({_display}, "crop-age", {_newAge}) if {_newAge} > {_age}
+	return {_newAge}
+
+# 収穫物の制限時間を処理する関数 (中央ループからprocess-interval-tickごとに呼び出し)
+local function processHarvests_Farmer():
+	set {_interval} to {@process-interval-tick}
+	loop ...{-FarmerHarvests}.toArray():
+		set {_item} to loop-value
+		if {_item}.isDead() is true:
+			{-FarmerHarvests}.remove({_item})
+			continue
+
+		set {_life} to getNum_Farmer({_item}, "harvest-lifetime")
+		set {_life} to {_life} - {_interval}
+		setNum_Farmer({_item}, "harvest-lifetime", {_life})
+		if {_life} <= 0:
+			particleHarvestVanish({_item})
+			{_item}.remove()
+			{-FarmerHarvests}.remove({_item})
+
+# 通過判定を行う関数 (中央ループからwalk-interval-tickごとに呼び出し)
+# プレイヤーの足元のブロック座標から作物を引く (Interactionは1x1x1でブロックの1マスと一致するため判定結果は同じ)
+local function processWalk_Farmer():
+	stop if {-FarmerCropMap}.isEmpty() is true
+	loop all players:
+		set {_target} to loop-player
+		set {_key} to getBlockKey_Farmer(location of {_target})
+		set {_list} to {-FarmerCropMap}.get({_key})
+		continue if {_list} is not set
+		continue if gamemode of {_target} is spectator
+		continue if isKitEntity({_target}) is false
+
+		loop ...{_list}.toArray():
+			set {_display} to loop-value-2
+			continue if {_display}.isDead() is true
+			checkWalkCrop({_target}, {_display})
+
+# 作物を通過したプレイヤーの処理を行う関数 (作物が破壊された場合true)
+local function checkWalkCrop(target: player, display: entity) :: boolean:
+	set {_planterUUID} to getStr_Farmer({_display}, "farmer-planted-by")
+	return false if "%uuid of {_target}%" is {_planterUUID}  # 設置者は対象外
+	set {_planter} to getPlayer({_planterUUID})
+	return false if {_planter} is not online
+
+	set {_crop} to getStr_Farmer({_display}, "crop-type")
+	set {_age} to getNum_Farmer({_display}, "crop-age")
+	set {_loc} to location of {_display}
+
+	# 満成長: 効果対象のプレイヤーが通ると効果を発動して破壊
+	if {_age} >= 3:
+		set {_tier} to getPersistentData({_display}, "effect-tier")
+		set {_tier} to 1 if {_tier} is not set
+		return false if triggerCropEffect({_planter}, {_target}, {_crop}, {_tier}) is false
+
+		particleHarvest({_loc}, getCropBlockData({_crop}, 3))
+		soundHarvest({_loc})
+		soundPick({_target})
+		removeCrop({_display})
+		return true
+
+	# 未成長: 設置者/味方以外のプレイヤーが通ると破壊
+	return false if kitCheckTeam({_planter}, {_target}, false) is false
+	set {_interaction} to {_display}.getPassengers().get(0)
+	return false if getPersistentData({_interaction}, "breakable-enemy") is false
+
+	particleHarvest({_loc}, getCropBlockData({_crop}, {_age}))
+	soundTrample({_loc})
+	removeCrop({_display})
+	return true
+
+# 作物(満成長)の通過効果を発動する関数 (効果対象でなければfalse)
+local function triggerCropEffect(planter: player, target: player, crop: text, tier: number) :: boolean:
+	set {_isAlly} to kitCheckTeam({_planter}, {_target}, true)
+	set {_isEnemy} to kitCheckTeam({_planter}, {_target}, false)
+
+	if {_crop} is "wheat":
+		if {_isAlly} is true:
+			applyEffect({_target}, speed, {_tier}, {@wheat-speed-tick})
+			kitEffectDescription({_target}, getCropEffectName("speed"))
+			return true
+		if {_isEnemy} is true:
+			applyEffect({_target}, slowness, {_tier}, {@wheat-slowness-tick})
+			kitEffectDescription({_target}, getCropEffectName("slowness"))
+			return true
+
+	else if {_crop} is "potato":
+		if {_isEnemy} is true:
+			kitDamage({_planter}, {_target}, {@potato-damage}, "農作物")
+			kitEffectDescription({_target}, "§4❤{@potato-damage}")
+			return true
+
+	else if {_crop} is "carrot":
+		if {_isAlly} is true:
+			applyEffect({_target}, regeneration, {_tier}, {@carrot-regeneration-tick})
+			kitEffectDescription({_target}, getCropEffectName("regeneration"))
+			return true
+
+	else if {_crop} is "beetroot":
+		if {_isAlly} is true:
+			applyEffect({_target}, strength, {_tier}, {@beetroot-strength-tick})
+			kitEffectDescription({_target}, getCropEffectName("strength"))
+			return true
+
+	return false
+
+# 効果の表示名を返す関数
+local function getCropEffectName(effect: text) :: text:
+	return "§b§l俊敏" if {_effect} is "speed"
+	return "§8§l鈍足" if {_effect} is "slowness"
+	return "§d§l再生能力" if {_effect} is "regeneration"
+	return "§4§l攻撃力上昇" if {_effect} is "strength"
+	return "§2§l毒" if {_effect} is "poison"
+	return {_effect}
+
+# 作物Entityを削除する関数 (登録解除 / 設置地点リストからも除外)
+local function removeCrop(display: entity):
+	unregisterCrop({_display})
+
+	set {_location} to location of {_display}
+	set {_planter} to getPlayer(getStr_Farmer({_display}, "farmer-planted-by"))
+	if {_planter} is online:
+		set {_currentCrops} to getKitStats({_planter}, "Farmer-PlantedLocations")
+		{_currentCrops}.remove({_location}) if {_currentCrops} is set
+
+	set {_passengers} to {_display}.getPassengers()
+	loop ...{_passengers}:
+		set {_passenger} to loop-value
+		{_passenger}.remove()
+	{_display}.remove()
+
+
+
+# 制限時間を巻き戻す関数 (自分の満成長作物・収穫物のみ / 初期値が上限)
+function rewindLifetime_Farmer(player: player, entity: entity, tick: number) :: boolean:
+	set {_pdc} to {_entity}.getPersistentDataContainer()
+	if {_pdc}.has({-FarmerNK::crop-lifetime}, PersistentDataType.DOUBLE) is true:
+		set {_key} to "crop-lifetime"
+		set {_owner} to getStr_Farmer({_entity}, "farmer-planted-by")
+	else if {_pdc}.has({-FarmerNK::harvest-lifetime}, PersistentDataType.DOUBLE) is true:
+		set {_key} to "harvest-lifetime"
+		set {_owner} to getStr_Farmer({_entity}, "summon-player")
+	else:
+		return false  # 作物/収穫物以外 or 未成長の作物
+	return false if {_owner} is not "%uuid of {_player}%"
+
+	set {_life} to getNum_Farmer({_entity}, {_key})
+	set {_max} to getNum_Farmer({_entity}, "%{_key}%-max")
+	return false if {_life} >= {_max}
+
+	set {_life} to {_life} + {_tick}
+	set {_life} to {_max} if {_life} > {_max}
+	setNum_Farmer({_entity}, {_key}, {_life})
+	return true
 
 
 
@@ -251,38 +588,56 @@ on damage of interaction:
 
 	stop if checkEntityType({_interaction}, interaction) is false
 	stop if getPersistentData({_interaction}, "crop-interaction") is not true
-	
+
 	cancel event
 	interactCropEntity({_player}, {_interaction})
 
+# 作物の刈り取り処理
+# - 設置者: 収穫物をドロップ (満成長時のみ)
+# - 味方  : 刈り取り不可 (breakable-allyがtrueの場合のみ刈り取り可)
+# - 敵    : 破壊 (enemy-cut-breakで切り替え / breakable-enemyがfalseの場合は不可)
 function interactCropEntity(player: player, interaction: entity):
-	set {_breakable.ally} to getPersistentData({_interaction}, "breakable-ally")
-	set {_breakable.enemy} to getPersistentData({_interaction}, "breakable-enemy")
-
 	set {_display} to {_interaction}.getVehicle()
-	set {_statsName} to "Farmer-PlantedLocations"
 	stop if {_display} is not set
 	set {_cropUUID} to getPersistentData({_display}, "farmer-planted-by")
 	set {_planter} to getPlayer({_cropUUID})
-	if {_breakable.ally} is false:
-		stop if kitCheckTeam({_player}, {_planter}, true) is true
-	if {_breakable.enemy} is false:
-		stop if kitCheckTeam({_player}, {_planter}, false) is true
-	
+
+	set {_isPlanter} to false
+	set {_isPlanter} to true if "%uuid of {_player}%" is {_cropUUID}
+
 	set {_cropType} to getPersistentData({_display}, "crop-type")
 	set {_cropAge} to getPersistentData({_display}, "crop-age")
-
 	set {_location} to location of {_display}
-	set {_currentCrops} to getKitStats({_planter}, {_statsName})
-	{_currentCrops}.remove({_location})
-	setKitStats({_planter}, {_statsName}, {_currentCrops})
 
-	{_interaction}.remove()
-	{_display}.remove()
-	harvestCrop({_planter}, {_location}, {_cropType}, {_cropAge})
+	# 設置者
+	if all:
+		{_isPlanter} is true
+		getPersistentData({_interaction}, "breakable-planter") is true
+	then:
+		set {_remaining} to getPersistentData({_display}, "crop-lifetime")
+		set {_remaining} to 0 if {_remaining} is not set
+		removeCrop({_display})
+		harvestCrop({_planter}, {_location}, {_cropType}, {_cropAge}, {_remaining})
+		stop
 
-# 作物をドロップする関数
-local function harvestCrop(player: player, loc: location, crop: text, age: number):
+	# 味方 (設置者自身も含む)
+	if kitCheckTeam({_player}, {_planter}, true) is true:
+		stop if getPersistentData({_interaction}, "breakable-ally") is not true
+		set {_remaining} to getPersistentData({_display}, "crop-lifetime")
+		set {_remaining} to 0 if {_remaining} is not set
+		removeCrop({_display})
+		harvestCrop({_planter}, {_location}, {_cropType}, {_cropAge}, {_remaining})
+		stop
+
+	# 敵
+	if kitCheckTeam({_player}, {_planter}, false) is true:
+		stop if {@enemy-cut-break} is not true
+		stop if getPersistentData({_interaction}, "breakable-enemy") is false
+		removeCrop({_display})
+		breakCrop({_location}, {_cropType})
+
+# 作物を破壊する関数 (ドロップなし)
+local function breakCrop(loc: location, crop: text):
 	set {_material} to Material.WHEAT if {_crop} is "wheat"
 	set {_material} to Material.POTATOES if {_crop} is "potato"
 	set {_material} to Material.CARROTS if {_crop} is "carrot"
@@ -292,91 +647,102 @@ local function harvestCrop(player: player, loc: location, crop: text, age: numbe
 	soundHarvest({_loc})
 	particleHarvest({_loc}, {_material})
 
+# 作物をドロップする関数
+local function harvestCrop(player: player, loc: location, crop: text, age: number, remaining: number):
+	breakCrop({_loc}, {_crop})
 	stop if {_age} < 3
-	# 作物の効果設定
-	if {_crop} is "wheat":
-		set {_material} to Material.WHEAT
-		set {_pickable.ally} to true
-		set {_hasEffect.ally} to true
-		set {_applyEffect.ally} to "speed"
-		set {_tickEffect.ally} to 60
-		set {_pickable.enemy} to true
-		set {_hasEffect.enemy} to true
-		set {_applyEffect.enemy} to "slowness"
-		set {_tickEffect.enemy} to 60
+	stop if {_crop} is "sapling"
 
-	else if {_crop} is "potato":
-		set {_poisonPotato} to false
-		chance of 20%:
-			set {_poisonPotato} to true
-
-		if {_poisonPotato} is true:
-			set {_material} to Material.POISONOUS_POTATO
-			set {_pickable.enemy} to true
-			set {_hasDamage} to true
-			set {_amountDamage} to 0.5
-			set {_hasEffect.enemy} to true
-			set {_applyEffect.enemy} to "poison"
-			set {_tickEffect.enemy} to 60
-		else:
-			set {_material} to Material.POTATO
-			set {_pickable.enemy} to true
-			set {_hasDamage} to true
-			set {_amountDamage} to 1
-	
-	else if {_crop} is "carrot":
-		set {_carrotGolden} to false
-		chance of 20%:
-			set {_carrotGolden} to true
-
-		if {_carrotGolden} is true:
-			set {_material} to Material.GOLDEN_CARROT
-			set {_pickable.ally} to true
-			set {_hasEffect.ally} to true
-			set {_applyEffect.ally} to "regeneration"
-			set {_tickEffect.ally} to 100
-		else:
-			set {_material} to Material.CARROT
-			set {_pickable.ally} to true
-			set {_hasEffect.ally} to true
-			set {_applyEffect.ally} to "regeneration"
-			set {_tickEffect.ally} to 60
-	
-	else if {_crop} is "beetroot":
-		set {_material} to Material.BEETROOT
-		set {_pickable.ally} to true
-		set {_hasEffect.ally} to true
-		set {_applyEffect.ally} to "strength"
-		set {_tickEffect.ally} to 100
-
-	set {_itemstack} to new ItemStack({_material})
+	# レア収穫物 (ジャガイモ / ニンジンのみ)
+	set {_rare} to false
+	if {_crop} is "potato" or "carrot":
+		chance of {@rare-chance}%:
+			set {_rare} to true
 
 	set {_EntityType} to EntityType.ITEM
 	set {_itemEntity} to spawnEntityType({_EntityType}, {_loc})
-	{_itemEntity}.setItemStack({_itemstack})
+	{_itemEntity}.setItemStack(new ItemStack(Material.WHEAT))
 	setGameType({_itemEntity})
 	setMetadata({_itemEntity}, "undelete", true)
 	set {_uuid} to "%uuid of {_player}%"
 	setPersistentData({_itemEntity}, "summon-player", {_uuid})
 	setPersistentData({_itemEntity}, "farmer-crop", true)
 	setPersistentData({_itemEntity}, "effect-tier", 1)
+	setPersistentData({_itemEntity}, "planter-team", getTeam({_player}))
 
-	setPersistentData({_itemEntity}, "pickable-ally", true) if {_pickable.ally} is true
-	
-	setPersistentData({_itemEntity}, "haseffect-ally", true) if {_hasEffect.ally} is true
-	setPersistentData({_itemEntity}, "applyeffect-ally", {_applyEffect.ally}) if {_applyEffect.ally} is set
-	setPersistentData({_itemEntity}, "tickeffect-ally", {_tickEffect.ally}) if {_tickEffect.ally} is set
-	
-	setPersistentData({_itemEntity}, "pickable-enemy", true) if {_pickable.enemy} is true
-	
-	setPersistentData({_itemEntity}, "haseffect-enemy", true) if {_hasEffect.enemy} is true
-	setPersistentData({_itemEntity}, "applyeffect-enemy", {_applyEffect.enemy}) if {_applyEffect.enemy} is set
-	setPersistentData({_itemEntity}, "tickeffect-enemy", {_tickEffect.enemy}) if {_tickEffect.enemy} is set
-	
-	setPersistentData({_itemEntity}, "hasdamage", true) if {_hasDamage} is true
-	setPersistentData({_itemEntity}, "amountdamage", {_amountDamage}) if {_amountDamage} is set
+	setHarvestData_Farmer({_itemEntity}, {_crop}, {_rare})
 
-	cropSurvive({_itemEntity})
+	# 制限時間
+	set {_life} to {_remaining} + {@harvest-extra-tick}
+	setPersistentData({_itemEntity}, "harvest-lifetime", {_life}, "double")
+	setPersistentData({_itemEntity}, "harvest-lifetime-max", {_life}, "double")
+
+	registerHarvest({_itemEntity})
+
+# 収穫物の種類・効果を設定する関数 (Selective Breeding等からも使用)
+function setHarvestData_Farmer(item: entity, crop: text, rare: boolean = false):
+	loop "pickable-ally", "haseffect-ally", "applyeffect-ally", "tickeffect-ally", "pickable-enemy", "haseffect-enemy", "applyeffect-enemy", "tickeffect-enemy", "hasdamage" and "amountdamage":
+		removePersistentData({_item}, loop-value)
+
+	set {_mt} to {@harvest-tick-multiplier}
+	set {_md} to {@harvest-damage-multiplier}
+
+	if {_crop} is "wheat":
+		set {_material} to Material.WHEAT
+		set {_pickable.ally} to true
+		set {_applyEffect.ally} to "speed"
+		set {_tickEffect.ally} to {@wheat-speed-tick} * {_mt}
+		set {_pickable.enemy} to true
+		set {_applyEffect.enemy} to "slowness"
+		set {_tickEffect.enemy} to {@wheat-slowness-tick} * {_mt}
+
+	else if {_crop} is "potato":
+		set {_pickable.enemy} to true
+		if {_rare} is true:
+			set {_material} to Material.POISONOUS_POTATO
+			set {_amountDamage} to {@poisonous-potato-damage} * {_md}
+			set {_applyEffect.enemy} to "poison"
+			set {_tickEffect.enemy} to {@poisonous-potato-poison-tick} * {_mt}
+		else:
+			set {_material} to Material.POTATO
+			set {_amountDamage} to {@potato-damage} * {_md}
+
+	else if {_crop} is "carrot":
+		set {_pickable.ally} to true
+		set {_applyEffect.ally} to "regeneration"
+		if {_rare} is true:
+			set {_material} to Material.GOLDEN_CARROT
+			set {_tickEffect.ally} to {@golden-carrot-regeneration-tick} * {_mt}
+		else:
+			set {_material} to Material.CARROT
+			set {_tickEffect.ally} to {@carrot-regeneration-tick} * {_mt}
+
+	else if {_crop} is "beetroot":
+		set {_material} to Material.BEETROOT
+		set {_pickable.ally} to true
+		set {_applyEffect.ally} to "strength"
+		set {_tickEffect.ally} to {@beetroot-strength-tick} * {_mt}
+
+	stop if {_material} is not set
+	{_item}.setItemStack(new ItemStack({_material}))
+	setPersistentData({_item}, "farmer-harvest", {_crop})
+	setPersistentData({_item}, "harvest-rare", {_rare})
+
+	setPersistentData({_item}, "pickable-ally", true) if {_pickable.ally} is true
+	if {_applyEffect.ally} is set:
+		setPersistentData({_item}, "haseffect-ally", true)
+		setPersistentData({_item}, "applyeffect-ally", {_applyEffect.ally})
+		setPersistentData({_item}, "tickeffect-ally", {_tickEffect.ally})
+
+	setPersistentData({_item}, "pickable-enemy", true) if {_pickable.enemy} is true
+	if {_applyEffect.enemy} is set:
+		setPersistentData({_item}, "haseffect-enemy", true)
+		setPersistentData({_item}, "applyeffect-enemy", {_applyEffect.enemy})
+		setPersistentData({_item}, "tickeffect-enemy", {_tickEffect.enemy})
+
+	if {_amountDamage} is set:
+		setPersistentData({_item}, "hasdamage", true)
+		setPersistentData({_item}, "amountdamage", {_amountDamage})
 
 local function particleHarvest(loc: location, material: block data):
 	add 0.5 to y of {_loc}
@@ -387,16 +753,55 @@ local function particleHarvest(loc: location, material: block data):
 local function soundHarvest(loc: location):
 	playSound("block.crop.break", 1, 1, {_loc})
 
+local function soundTrample(loc: location):
+	playSound("block.crop.break", 1, 0.7, {_loc})
+	playSound("block.grass.step", 1, 0.8, {_loc})
 
 
-# 作物収穫後,10秒間の存続時間を観察する関数
-local function cropSurvive(entity: entity):
-	loop {@crop-exist-tick} times:
-		stop if {_entity}.isDead() is true
-		wait a tick
-	{_entity}.remove()
+
+# 設置者死亡時に収穫物を消滅させる処理 (harvest-keep-on-deathがfalseの場合)
+on death of player:
+	stop if {@harvest-keep-on-death} is true
+	removeHarvestsOf_Farmer("%uuid of victim%")
+
+# 設置者ログアウト時に作物/収穫物を消滅させる処理
+on quit:
+	set {_uuid} to "%uuid of player%"
+	removeHarvestsOf_Farmer({_uuid})
+	stop if {-FarmerCrops} is not set
+	loop ...{-FarmerCrops}.toArray():
+		set {_display} to loop-value
+		continue if getStr_Farmer({_display}, "farmer-planted-by") is not {_uuid}
+		removeCrop({_display})
+
+# 指定プレイヤーの収穫物を全て消滅させる関数
+local function removeHarvestsOf_Farmer(uuid: text):
+	stop if {-FarmerHarvests} is not set
+	loop ...{-FarmerHarvests}.toArray():
+		set {_item} to loop-value
+		continue if getStr_Farmer({_item}, "summon-player") is not {_uuid}
+		particleHarvestVanish({_item})
+		{_item}.remove()
+		{-FarmerHarvests}.remove({_item})
 
 
+
+# 収穫物の敵味方判定を行う関数
+# 設置者が死亡中 (Kitデータなし) の場合は収穫時点のチームで判定する
+local function checkHarvestTeam(planter: player, team: text, target: player, ally: boolean) :: boolean:
+	return kitCheckTeam({_planter}, {_target}, {_ally}) if isKitEntity({_planter}) is true
+
+	return false if {@harvest-keep-on-death} is not true
+	return false if {_team} is not set
+	return false if isKitEntity({_target}) is false
+
+	set {_targetTeam} to getTeam({_target})
+	if {_ally} is true:
+		return false if getKitStats({_target}, "NoSupport") is true
+		return true if {_targetTeam} is {_team}
+		return false
+	return false if {_targetTeam} is {_team}
+	return true
 
 # 作物を拾った際の処理を行う関数
 on pick up:
@@ -406,7 +811,10 @@ on pick up:
 	set {_planterUUID} to getPersistentData({_item}, "summon-player")
 	set {_planter} to getPlayer({_planterUUID})
 	stop if {_planter} is {_player}
+	stop if {_planter} is not online
 	set {_effectTier} to getPersistentData({_item}, "effect-tier")
+	set {_isHarvest} to false
+	set {_isHarvest} to true if getPersistentData({_item}, "farmer-harvest") is set
 
 	set {_pickable.ally} to getPersistentData({_item}, "pickable-ally")
 	set {_hasEffect.ally} to getPersistentData({_item}, "haseffect-ally")
@@ -422,20 +830,29 @@ on pick up:
 	set {_hasDamage} to getPersistentData({_item}, "hasdamage")
 	set {_amountDamage} to getPersistentData({_item}, "amountdamage")
 
+	if {_isHarvest} is true:
+		set {_team} to getPersistentData({_item}, "planter-team")
+		set {_isAlly} to checkHarvestTeam({_planter}, {_team}, {_player}, true)
+		set {_isEnemy} to checkHarvestTeam({_planter}, {_team}, {_player}, false)
+	else:
+		set {_isAlly} to kitCheckTeam({_planter}, {_player}, true)
+		set {_isEnemy} to kitCheckTeam({_planter}, {_player}, false)
+
 	set {_removing} to false
 	if {_pickable.ally} is true:
-		if kitCheckTeam({_planter}, {_player}, true) is true:
+		if {_isAlly} is true:
 			set {_removing} to true
 			if {_hasEffect.ally} is true:
 				set {_key} to NamespacedKey.minecraft({_applyEffect.ally})
 				set {_potionEffectType} to Registry.MOB_EFFECT.get({_key})
 
 				applyEffect({_player}, {_potionEffectType}, {_effectTier}, {_tickEffect.ally})
+				kitEffectDescription({_player}, getCropEffectName({_applyEffect.ally})) if {_isHarvest} is true
 			if {_hasHeal} is true:
 				kitHeal({_player}, {_amountHeal})
-	
+
 	if {_pickable.enemy} is true:
-		if kitCheckTeam({_planter}, {_player}, false) is true:
+		if {_isEnemy} is true:
 			set {_removing} to true
 			if {_hasEffect.enemy} is true:
 				set {_key} to NamespacedKey.minecraft({_applyEffect.enemy})
@@ -444,13 +861,80 @@ on pick up:
 				applyEffect({_player}, {_potionEffectType}, {_effectTier}, {_tickEffect.enemy})
 			if {_hasDamage} is true:
 				kitDamage({_planter}, {_player}, {_amountDamage}, "農作物")
-		
+
+			if {_isHarvest} is true:
+				if all:
+					{_hasDamage} is true
+					{_hasEffect.enemy} is true
+				then:
+					kitEffectDescription({_player}, "§4❤%{_amountDamage}% §8& %getCropEffectName({_applyEffect.enemy})%")
+				else if {_hasDamage} is true:
+					kitEffectDescription({_player}, "§4❤%{_amountDamage}%")
+				else if {_hasEffect.enemy} is true:
+					kitEffectDescription({_player}, getCropEffectName({_applyEffect.enemy}))
+
 	if {_removing} is true:
 		soundPick({_player})
 		{_item}.remove()
 
 local function soundPick(player: player):
 	playSound("entity.item.pickup", 1, 1.25, {_player}, true)
+
+
+
+# Particles / Sounds (作物の状態)
+local function particleRipe(entity: entity):
+	set {_baseloc} to location 0.5 meters above {_entity}
+	set {_count} to a random integer between 3 and 6
+	loop {_count} times:
+		set {_el} to moveRandomLocation({_baseloc}, 0.4)
+		spawnParticle(composter, {_el})
+
+local function particleWarning(entity: entity):
+	chance of 30%:  # process-interval-tickごとに呼ばれるため、毎tick時代より高めの確率
+		stop
+
+	add rgb(140, 110, 60) to {_colors::*}
+	add rgb(160, 125, 70) to {_colors::*}
+	add rgb(120, 95, 55) to {_colors::*}
+	add rgb(150, 120, 85) to {_colors::*}
+
+	set {_baseloc} to location 0.5 meters above {_entity}
+	set {_el} to moveRandomLocation({_baseloc}, 0.4)
+	set {_color} to a random element out of {_colors::*}
+	set {_size} to a random number between 0.5 and 0.8
+	spawnParticle_Dust({_color}, {_size}, {_el})
+
+local function particleWither(entity: entity):
+	add rgb(140, 110, 60) to {_colors::*}
+	add rgb(160, 125, 70) to {_colors::*}
+	add rgb(120, 95, 55) to {_colors::*}
+	add rgb(150, 120, 85) to {_colors::*}
+
+	set {_baseloc} to location 0.5 meters above {_entity}
+	set {_count} to a random integer between 8 and 12
+	loop {_count} times:
+		set {_el} to moveRandomLocation({_baseloc}, 0.5)
+		set {_color} to a random element out of {_colors::*}
+		set {_size} to a random number between 0.6 and 1
+		spawnParticle_Dust({_color}, {_size}, {_el})
+
+local function particleHarvestVanish(entity: entity):
+	add rgb(140, 110, 60) to {_colors::*}
+	add rgb(160, 125, 70) to {_colors::*}
+	add rgb(120, 95, 55) to {_colors::*}
+	add rgb(150, 120, 85) to {_colors::*}
+
+	set {_baseloc} to location 0.25 meters above {_entity}
+	set {_count} to a random integer between 4 and 7
+	loop {_count} times:
+		set {_el} to moveRandomLocation({_baseloc}, 0.3)
+		set {_color} to a random element out of {_colors::*}
+		set {_size} to a random number between 0.5 and 0.8
+		spawnParticle_Dust({_color}, {_size}, {_el})
+
+local function soundWither(entity: entity):
+	playSound("block.composter.empty", 0.8, 0.7, {_entity})
 
 
 

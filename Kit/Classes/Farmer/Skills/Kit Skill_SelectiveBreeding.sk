@@ -25,23 +25,32 @@ local function effectBreed(player: player):
 	loop {_count} times:
 		add {_addm} to {_m}
 		loop all entities in radius {_m} around {_baseloc}:
-			checkEntityType(loop-entity, block display) is true
-			set {_uuidString} to getPersistentData(loop-entity, "farmer-planted-by")
-			set {_planter} to getPlayer({_uuidString})
-			continue if {_planter} is not {_player}
+			set {_checkEntity} to loop-entity
+			# 作物 (制限時間は変更前を維持)
+			if checkEntityType({_checkEntity}, block display) is true:
+				set {_uuidString} to getPersistentData({_checkEntity}, "farmer-planted-by")
+				set {_planter} to getPlayer({_uuidString})
+				continue if {_planter} is not {_player}
 
-			set {_cropType} to getPersistentData(loop-entity, "crop-type")
-			continue if {_cropType} is "beetroot"
+				set {_cropType} to getPersistentData({_checkEntity}, "crop-type")
+				continue if {_cropType} is "beetroot"
 
-			setPersistentData(loop-entity, "crop-type", "beetroot")
-			particleChange(loop-entity)
-			soundChange(loop-entity)
+				setCropType_Farmer({_checkEntity}, "beetroot")
+				particleChange({_checkEntity})
+				soundChange({_checkEntity})
 
-			continue if getPersistentData(loop-entity, "crop-age") is not 3
-			set {_blockData} to Material.BEETROOTS
-			set {_blockData} to {_blockData}.createBlockData()
-			{_blockData}.setAge(3)
-			setDisplayBlock(loop-entity, {_blockData})
+			# 収穫物 (制限時間は変更前を維持)
+			else if checkEntityType({_checkEntity}, "ITEM") is true:
+				set {_cropType} to getPersistentData({_checkEntity}, "farmer-harvest")
+				continue if {_cropType} is not set
+				continue if {_cropType} is "beetroot"
+				set {_uuidString} to getPersistentData({_checkEntity}, "summon-player")
+				set {_planter} to getPlayer({_uuidString})
+				continue if {_planter} is not {_player}
+
+				setHarvestData_Farmer({_checkEntity}, "beetroot")
+				particleChange({_checkEntity})
+				soundChange({_checkEntity})
 
 		wait a tick
 

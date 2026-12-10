@@ -5,6 +5,9 @@ options:
 	effect-radius: 10
 	effect-tick: 200
 
+	growing-tick: 2  # 未成長の作物の成長速度倍率
+	lifetime-speed: 0.5  # 満成長の作物の制限時間の進行速度倍率
+
 
 
 function kitEffect_PellucidSprinkler(player: player):
@@ -41,8 +44,13 @@ local function effect(player: player):
 					add {_checkEntity} to {_entered.crop::*}
 					soundEnter({_checkEntity})
 				particleSprinkle({_checkEntity})
+				# 満成長: 制限時間の進行を鈍化
+				if getPersistentData({_checkEntity}, "crop-age") >= 3:
+					setPersistentData({_checkEntity}, "lifetime-speed", {@lifetime-speed}, "double")
+					continue
+				# 未成長: 成長を促進
 				continue if getPersistentData({_checkEntity}, "growing-tick") > 1
-				setPersistentData({_checkEntity}, "growing-tick", 2)
+				setPersistentData({_checkEntity}, "growing-tick", {@growing-tick}, "double")
 			
 			# Entities
 			else:
@@ -60,7 +68,8 @@ local function effect(player: player):
 		for {_c} in {_entered.crop::*}:
 			continue if {_nowEntering.crop::*} contains {_c}
 			remove {_c} from {_entered.crop::*}
-			setPersistentData({_c}, "growing-tick", 1)
+			setPersistentData({_c}, "growing-tick", 1, "double")
+			setPersistentData({_c}, "lifetime-speed", 1, "double")
 
 		for {_e} in {_entered.entity::*}:
 			continue if {_nowEntering.entity::*} contains {_e}
@@ -69,7 +78,8 @@ local function effect(player: player):
 
 		wait a tick
 	for {_c} in {_entered.crop::*}:
-		setPersistentData({_c}, "growing-tick", 1)
+		setPersistentData({_c}, "growing-tick", 1, "double")
+		setPersistentData({_c}, "lifetime-speed", 1, "double")
 
 	for {_e} in {_entered.entity::*}:
 		resetEffect({_e})

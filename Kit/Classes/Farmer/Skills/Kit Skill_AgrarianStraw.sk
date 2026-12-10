@@ -4,6 +4,10 @@ options:
 	skill-name: "Agrarian Straw"
 	effect-radius: 10
 
+	# 範囲内の効果Tier
+	buff-tier: 2
+	buff-tier-crop: false  # true: 作物(満成長)の通過効果にもTierを適用 / false: 収穫物のみ
+
 	metadata-player: "Agrarian Straw - Living"
 	data-straw: "agrarianstraw-armorstand"
 
@@ -58,7 +62,8 @@ local function effectPlace(player: player):
 				if {_entered::*} does not contain {_checkEntity}:
 					add {_checkEntity} to {_entered::*}
 					soundCropEntering({_checkEntity})
-				setPersistentData({_checkEntity}, "breakable-enemy", false)
+				setPersistentData({_checkEntity}, "breakable-enemy", false)  # 敵からの刈り取り・通過による破壊を無効化
+				setPersistentData({_display}, "effect-tier", {@buff-tier}) if {@buff-tier-crop} is true
 				particleCropShield({_checkEntity})
 
 			# dropped item
@@ -72,25 +77,28 @@ local function effectPlace(player: player):
 				if {_entered::*} does not contain {_checkEntity}:
 					add {_checkEntity} to {_entered::*}
 					soundCropEntering({_checkEntity})
-				setPersistentData({_checkEntity}, "effect-tier", 2)
+				setPersistentData({_checkEntity}, "effect-tier", {@buff-tier})
 				particleCropBuff({_checkEntity})
 			
 		# leaving
 		for {_loop} in {_entered::*}:
 			continue if {_nowEntering::*} contains {_loop}
 			remove {_loop} from {_entered::*}
-			if checkEntityType({_loop}, interaction) is true:
-				setPersistentData({_loop}, "breakable-enemy", true)
-			else if checkEntityType({_loop}, "ITEM") is true:
-				setPersistentData({_loop}, "effect-tier", 1)
+			effectRelease({_loop})
 
 		wait a tick
 
 	for {_loop} in {_entered::*}:
-		if checkEntityType({_loop}, interaction) is true:
-			setPersistentData({_loop}, "breakable-enemy", true)
-		else if checkEntityType({_loop}, "ITEM") is true:
-			setPersistentData({_loop}, "effect-tier", 1)
+		effectRelease({_loop})
+
+# 範囲外に出た作物/収穫物の効果を解除する関数
+local function effectRelease(entity: entity):
+	if checkEntityType({_entity}, interaction) is true:
+		setPersistentData({_entity}, "breakable-enemy", true)
+		set {_display} to {_entity}.getVehicle()
+		setPersistentData({_display}, "effect-tier", 1) if {_display} is set
+	else if checkEntityType({_entity}, "ITEM") is true:
+		setPersistentData({_entity}, "effect-tier", 1)
 
 local function effectSpawnStraw(player: player, loc: location) :: entity:
 	set {_armorstand} to kitSpawnMob({_player}, armor stand, {_loc}, false)
