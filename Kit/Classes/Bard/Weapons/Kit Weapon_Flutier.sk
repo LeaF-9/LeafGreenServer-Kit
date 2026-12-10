@@ -2,7 +2,7 @@
 
 options:
 	# 音弾の射程(m)
-	distance: 15
+	distance: 10
 	# 音弾が1m進むのにかかるtick数
 	tick-per-meter: 2
 	# 当たり判定の刻み幅(m)
@@ -17,7 +17,6 @@ options:
 	melody-tier-fortissimo: 2
 
 	# 演出
-	sound-interval: 4
 	helix-radius: 0.3
 	helix-speed: 120
 
@@ -66,8 +65,7 @@ function kitEffect_Flutier(player: player):
 
 		exit loop if {_end} is set
 		particleBullet({_bulletloc})
-		if mod({_tick} - 1, {@sound-interval}) is 0:
-			soundFlight({_bulletloc}, {_tick})
+		soundFlight({_bulletloc}, {_tick}, {_tickCount})
 		wait a tick
 
 	particleEnd({_bulletloc})
@@ -186,7 +184,7 @@ local function soundLaunch(player: player):
 	playSound("block.note_block.flute", 1, 1.26, {_player})
 	playSound("block.note_block.flute", 1, 1.5, {_player})
 
-local function soundFlight(loc: location, tick: number):
+local function soundFlight(loc: location, tick: number, tickCount: number):
 	add 1 to {_pitches::*}
 	add 1.12 to {_pitches::*}
 	add 1.26 to {_pitches::*}
@@ -196,8 +194,17 @@ local function soundFlight(loc: location, tick: number):
 	add 1.89 to {_pitches::*}
 	add 2 to {_pitches::*}
 
-	set {_index} to floor(({_tick} - 1) / {@sound-interval})
-	set {_index} to mod({_index}, size of {_pitches::*}) + 1
+	# 音階を飛翔時間全体に割り振り、最初のtickで最も低い音・最後のtickで最も高い音を鳴らす
+	# (射程が変わっても音階が途切れたり、一周して低い音に戻ったりしない)
+	set {_size} to size of {_pitches::*}
+	if {_tickCount} <= 1:
+		set {_index} to {_size}
+	else:
+		set {_index} to floor(({_tick} - 1) * ({_size} - 1) / ({_tickCount} - 1)) + 1
+		# 前tickと同じ音になる場合は鳴らさない
+		if {_tick} > 1:
+			set {_prev} to floor(({_tick} - 2) * ({_size} - 1) / ({_tickCount} - 1)) + 1
+			stop if {_prev} is {_index}
 	playSound("block.note_block.flute", 0.6, {_pitches::%{_index}%}, {_loc})
 
 local function soundHit(player: player, entity: entity):
