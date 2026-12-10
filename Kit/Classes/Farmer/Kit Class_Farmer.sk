@@ -23,15 +23,16 @@ options:
 	carrot-regeneration-tick: 100
 	beetroot-strength-tick: 100
 
-	# 収穫物の効果倍率 (作物の効果に対する倍率)
+	# 収穫物の効果倍率 (作物の効果に対する倍率 / レア収穫物には適用しない)
 	harvest-tick-multiplier: 2
 	harvest-damage-multiplier: 2
 
-	# レア収穫物 (刈り取り時のみドロップ / 下記の値に収穫物の効果倍率が掛かる)
+	# レア収穫物 (刈り取り時のみドロップ / 収穫物の効果倍率は適用せず、下記の値をそのまま使用)
 	rare-chance: 20
-	poisonous-potato-damage: 0.25
-	poisonous-potato-poison-tick: 30
-	golden-carrot-regeneration-tick: 100
+	poisonous-potato-damage: 0.5
+	poisonous-potato-poison-tick: 60
+	golden-carrot-regeneration-tick: 200
+	golden-carrot-heal: 0.5  # 拾った際の回復量 (❤)
 
 	# 処理間隔 (負荷軽減用 / 値を大きくするほど軽いが精度が落ちる)
 	process-interval-tick: 5  # 成長・制限時間の処理間隔 (1回でこのtick分進める)
@@ -681,7 +682,7 @@ local function harvestCrop(player: player, loc: location, crop: text, age: numbe
 
 # 収穫物の種類・効果を設定する関数 (Selective Breeding等からも使用)
 function setHarvestData_Farmer(item: entity, crop: text, rare: boolean = false):
-	loop "pickable-ally", "haseffect-ally", "applyeffect-ally", "tickeffect-ally", "pickable-enemy", "haseffect-enemy", "applyeffect-enemy", "tickeffect-enemy", "hasdamage" and "amountdamage":
+	loop "pickable-ally", "haseffect-ally", "applyeffect-ally", "tickeffect-ally", "pickable-enemy", "haseffect-enemy", "applyeffect-enemy", "tickeffect-enemy", "hasdamage", "amountdamage", "hasheal" and "amountheal":
 		removePersistentData({_item}, loop-value)
 
 	set {_mt} to {@harvest-tick-multiplier}
@@ -699,10 +700,11 @@ function setHarvestData_Farmer(item: entity, crop: text, rare: boolean = false):
 	else if {_crop} is "potato":
 		set {_pickable.enemy} to true
 		if {_rare} is true:
+			# レア: 効果倍率は適用しない
 			set {_material} to Material.POISONOUS_POTATO
-			set {_amountDamage} to {@poisonous-potato-damage} * {_md}
+			set {_amountDamage} to {@poisonous-potato-damage}
 			set {_applyEffect.enemy} to "poison"
-			set {_tickEffect.enemy} to {@poisonous-potato-poison-tick} * {_mt}
+			set {_tickEffect.enemy} to {@poisonous-potato-poison-tick}
 		else:
 			set {_material} to Material.POTATO
 			set {_amountDamage} to {@potato-damage} * {_md}
@@ -711,8 +713,10 @@ function setHarvestData_Farmer(item: entity, crop: text, rare: boolean = false):
 		set {_pickable.ally} to true
 		set {_applyEffect.ally} to "regeneration"
 		if {_rare} is true:
+			# レア: 効果倍率は適用しない
 			set {_material} to Material.GOLDEN_CARROT
-			set {_tickEffect.ally} to {@golden-carrot-regeneration-tick} * {_mt}
+			set {_tickEffect.ally} to {@golden-carrot-regeneration-tick}
+			set {_amountHeal} to {@golden-carrot-heal}
 		else:
 			set {_material} to Material.CARROT
 			set {_tickEffect.ally} to {@carrot-regeneration-tick} * {_mt}
@@ -743,6 +747,10 @@ function setHarvestData_Farmer(item: entity, crop: text, rare: boolean = false):
 	if {_amountDamage} is set:
 		setPersistentData({_item}, "hasdamage", true)
 		setPersistentData({_item}, "amountdamage", {_amountDamage})
+
+	if {_amountHeal} is set:
+		setPersistentData({_item}, "hasheal", true)
+		setPersistentData({_item}, "amountheal", {_amountHeal})
 
 local function particleHarvest(loc: location, material: block data):
 	add 0.5 to y of {_loc}
@@ -847,9 +855,19 @@ on pick up:
 				set {_potionEffectType} to Registry.MOB_EFFECT.get({_key})
 
 				applyEffect({_player}, {_potionEffectType}, {_effectTier}, {_tickEffect.ally})
-				kitEffectDescription({_player}, getCropEffectName({_applyEffect.ally})) if {_isHarvest} is true
 			if {_hasHeal} is true:
 				kitHeal({_player}, {_amountHeal})
+
+			if {_isHarvest} is true:
+				if all:
+					{_hasHeal} is true
+					{_hasEffect.ally} is true
+				then:
+					kitEffectDescription({_player}, "§a❤%{_amountHeal}% §8& %getCropEffectName({_applyEffect.ally})%")
+				else if {_hasHeal} is true:
+					kitEffectDescription({_player}, "§a❤%{_amountHeal}%")
+				else if {_hasEffect.ally} is true:
+					kitEffectDescription({_player}, getCropEffectName({_applyEffect.ally}))
 
 	if {_pickable.enemy} is true:
 		if {_isEnemy} is true:
