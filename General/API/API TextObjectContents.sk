@@ -5,8 +5,15 @@ import:
 	net.kyori.adventure.text.object.PlayerHeadObjectContents
 	net.kyori.adventure.text.object.SpriteObjectContents
 	net.kyori.adventure.key.Key
+	net.kyori.adventure.text.TextReplacementConfig
+	net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
+	java.util.UUID
+	java.util.regex.Pattern
+	com.shanebeestudios.skbee.api.wrapper.ComponentWrapper
 
-# このAPIでの返り値はすべて「Component」
+# getText〇〇()      : 返り値は Adventure の「Component」
+# getSkBeeText〇〇() : 返り値は SkBee の「テキストコンポーネント」
+#                     (Dialog API・SkBee の構文・merge components などにそのまま渡せる)
 
 function getTextPlayerHead(player: player) :: object:
 	set {_uuid} to {_player}.getUniqueId()
@@ -17,10 +24,14 @@ function getTextPlayerHead(player: player) :: object:
 	return {_ObjectComponent}
 
 # Sprite
-# sprite: アトラス内のスプライトID (例: "minecraft:item/diamond")
-# atlas: スプライトが格納されているアトラスID (省略時は "minecraft:blocks")
-# ※アトラス・スプライトIDはクライアント側のリソースに依存 (1.21.11で確認)
-function getTextSprite(sprite: text, atlas: text = "minecraft:blocks") :: object:
+# sprite: アトラス内のスプライトID (例: "minecraft:item/diamond", "minecraft:block/stone")
+# atlas: スプライトが格納されているアトラスID
+#        省略時はスプライトIDから自動判定 (item/ → "minecraft:items" / それ以外 → "minecraft:blocks")
+# ※アトラス・スプライトIDはクライアント側のリソースに依存
+#   1.21.11 では item/ は "minecraft:items"、block/ は "minecraft:blocks" に格納されている
+function getTextSprite(sprite: text, atlas: text = "") :: object:
+	if {_atlas} is "":
+		set {_atlas} to getSpriteAtlas({_sprite})
 	set {_spriteKey} to Key.key({_sprite})
 	set {_atlasKey} to Key.key({_atlas})
 	set {_object} to ObjectContents.sprite({_atlasKey}, {_spriteKey})
@@ -29,9 +40,99 @@ function getTextSprite(sprite: text, atlas: text = "minecraft:blocks") :: object
 
 	return {_ObjectComponent}
 
+# スプライトIDから格納先のアトラスIDを返す
+local function getSpriteAtlas(sprite: text) :: text:
+	set {_path} to {_sprite}
+	if {_path} starts with "minecraft:":
+		set {_path} to subtext of {_path} from characters 11 to length of {_path}
+	if {_path} starts with "item/":
+		return "minecraft:items"
+	return "minecraft:blocks"
+
 # Mob Effectアイコン
 # effect: エフェクトID (例: "absorption", "speed")
 # 1.21.11では "minecraft:gui" アトラスの "mob_effect/<effect>" に格納されている
 function getTextMobEffectIcon(effect: text) :: object:
 	set {_sprite} to "minecraft:mob_effect/%{_effect}%"
 	return getTextSprite({_sprite}, "minecraft:gui")
+
+
+
+# ==================================================
+# SkBee 形式で返す関数
+# 例: set {_head} to getSkBeeTextPlayerHead(player)
+#     set {_text} to merge components {_head} and " ようこそ！"
+#     dialogAddText("menu", {_text})
+# ==================================================
+
+# Adventure の Component を SkBee のテキストコンポーネントに変換する
+function toSkBeeText(component: object) :: object:
+	return ComponentWrapper.fromComponent({_component})
+
+# プレイヤーの頭
+function getSkBeeTextPlayerHead(player: player) :: object:
+	return toSkBeeText(getTextPlayerHead({_player}))
+
+# Sprite (引数は getTextSprite と同じ)
+function getSkBeeTextSprite(sprite: text, atlas: text = "") :: object:
+	return toSkBeeText(getTextSprite({_sprite}, {_atlas}))
+
+# Mob Effectアイコン (引数は getTextMobEffectIcon と同じ)
+function getSkBeeTextMobEffectIcon(effect: text) :: object:
+	return toSkBeeText(getTextMobEffectIcon({_effect}))
+
+
+
+# ==================================================
+# タグ埋め込み式 (文字列の中にアイコンを書ける)
+# 例: dialogAddText("menu", getSkBeeTextFormat("<head:%player%> %player% さん、ようこそ！"))
+#     set {_t} to getSkBeeTextFormat("<item:diamond_sword> <aqua>ダイヤの剣")
+#
+# 使えるタグ
+#   <head:プレイヤー名 または UUID> : プレイヤーの頭
+#   <item:アイテムID>              : item/<ID> のスプライト (例: <item:diamond_sword>)
+#   <block:ブロックID>             : block/<ID> のスプライト (例: <block:diamond_block>)
+#   <effect:エフェクトID>          : Mob Effect アイコン (例: <effect:speed>)
+#   <sprite:スプライトID>          : getTextSprite と同じ (例: <sprite:minecraft:item/apple> / アトラスは自動判定)
+#   <gray> や <##FF8800> などの色タグもそのまま使用可 (アイコンの後ろの文字にも色が引き継がれる)
+# ※ID の "minecraft:" は省略可 (<item:minecraft:apple> も <item:apple> も同じ)
+# ※タグの書き間違いなどでアイコンを作れなかった場合、そのタグは文字のまま表示される
+# ==================================================
+
+function getSkBeeTextFormat(format: text) :: object:
+	# 色付きの文字としてコンポーネント化 (16進数カラーにも対応)
+	set {_serializer} to LegacyComponentSerializer.builder().hexColors().useUnusualXRepeatedCharacterHexFormat().build()
+	set {_component} to {_serializer}.deserialize({_format})
+
+	# タグ部分をアイコンに置き換える
+	# (Skript に < > を色タグとして解釈させないよう、正規表現では \x3C = < / \x3E = > と表記)
+	set {_matcher} to Pattern.compile("\x3C(head|item|block|effect|sprite):([^\x3C\x3E]+)\x3E").matcher({_format})
+	while {_matcher}.find() is true:
+		set {_tag} to {_matcher}.group()
+		set {_icon} to getTextFormatIcon({_matcher}.group(1), {_matcher}.group(2))
+		if {_icon} is set:
+			set {_config} to TextReplacementConfig.builder().matchLiteral({_tag}).replacement({_icon}).build()
+			set {_component} to {_component}.replaceText({_config})
+
+	return toSkBeeText({_component})
+
+# タグの種類と値からアイコンの Component を返す
+local function getTextFormatIcon(type: text, value: text) :: object:
+	if {_value} starts with "minecraft:":
+		if {_type} is not "sprite":
+			set {_value} to subtext of {_value} from characters 11 to length of {_value}
+
+	if {_type} is "head":
+		if {_value} matches "^[0-9a-fA-F]+(-[0-9a-fA-F]+)+$":
+			set {_head} to UUID.fromString({_value})
+		else:
+			set {_head} to {_value}
+		return Component.object(ObjectContents.playerHead({_head}))
+	else if {_type} is "item":
+		return getTextSprite("minecraft:item/%{_value}%", "minecraft:items")
+	else if {_type} is "block":
+		return getTextSprite("minecraft:block/%{_value}%", "minecraft:blocks")
+	else if {_type} is "effect":
+		return getTextMobEffectIcon({_value})
+	else if {_type} is "sprite":
+		return getTextSprite({_value})
