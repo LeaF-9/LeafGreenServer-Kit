@@ -209,8 +209,8 @@ local function getCropItem(crop: text) :: item:
 
 
 
-# 指定した地点に作物を植える関数 (grown: trueで満成長状態で設置)
-function plantCrop_Farmer(player: player, locs: locations, crop: text = "non-selected", grown: boolean = false):
+# 指定した地点に作物を植える関数 (grown: trueで満成長状態で設置 / lifetime: 満成長で設置時の制限時間tick、0以下で既定値)
+function plantCrop_Farmer(player: player, locs: locations, crop: text = "non-selected", grown: boolean = false, lifetime: number = 0):
 	stop if getGameType({_player}) is not "Kit"
 	set {_statsName} to "Farmer-PlantedLocations"
 	set {_crop} to checkFarmerCrop({_player}) if {_crop} is "non-selected"
@@ -223,12 +223,12 @@ function plantCrop_Farmer(player: player, locs: locations, crop: text = "non-sel
 		stop if {_currentCrops}.contains({_plantloc}) is true
 
 		{_currentCrops}.add({_plantloc})
-		placeCropDisplay({_player}, {_plantloc}, {_crop}, {_grown})
+		placeCropDisplay({_player}, {_plantloc}, {_crop}, {_grown}, {_lifetime})
 
 	setKitStats({_player}, {_statsName}, {_currentCrops})
 
 # 作物Entityを設置及び監視開始を行う関数
-local function placeCropDisplay(player: player, loc: location, crop: text, grown: boolean):
+local function placeCropDisplay(player: player, loc: location, crop: text, grown: boolean, lifetime: number = 0):
 	set {_display} to spawnEntity(block display, {_loc})
 	set {_interaction} to spawnEntity(interaction, {_loc})
 
@@ -249,7 +249,7 @@ local function placeCropDisplay(player: player, loc: location, crop: text, grown
 		set {_age} to 3
 		setPersistentData({_display}, "growth-progress", {@growth-complete-tick}, "double")
 		setPersistentData({_display}, "crop-age", 3, "double")
-		startCropLifetime({_display})
+		startCropLifetime({_display}, {_lifetime})
 
 	setBrightness({_display})
 	{_display}.setTeleportDuration(1)
@@ -301,10 +301,12 @@ local function getCropBlockData(crop: text, age: number) :: object:
 	{_blockData}.setAge({_ageMap::%{_index}%})
 	return {_blockData}
 
-# 作物の制限時間のカウントを開始する関数
-local function startCropLifetime(display: entity):
-	setPersistentData({_display}, "crop-lifetime", {@crop-lifetime-tick}, "double")
-	setPersistentData({_display}, "crop-lifetime-max", {@crop-lifetime-tick}, "double")
+# 作物の制限時間のカウントを開始する関数 (lifetime: 0以下で既定値)
+local function startCropLifetime(display: entity, lifetime: number = 0):
+	set {_tick} to {@crop-lifetime-tick}
+	set {_tick} to {_lifetime} if {_lifetime} > 0
+	setPersistentData({_display}, "crop-lifetime", {_tick}, "double")
+	setPersistentData({_display}, "crop-lifetime-max", {_tick}, "double")
 
 # 作物の種類を変更する関数 (Selective Breeding等から使用 / 見た目も即時更新)
 function setCropType_Farmer(display: entity, crop: text):
@@ -597,7 +599,8 @@ on damage of interaction:
 # - 設置者: 収穫物をドロップ (満成長時のみ)
 # - 味方  : 刈り取り不可 (breakable-allyがtrueの場合のみ刈り取り可)
 # - 敵    : 破壊 (enemy-cut-breakで切り替え / breakable-enemyがfalseの場合は不可)
-function interactCropEntity(player: player, interaction: entity):
+# 収穫物がドロップした場合はその収穫物(Item)を返す
+function interactCropEntity(player: player, interaction: entity) :: entity:
 	set {_display} to {_interaction}.getVehicle()
 	stop if {_display} is not set
 	set {_cropUUID} to getPersistentData({_display}, "farmer-planted-by")
@@ -618,8 +621,9 @@ function interactCropEntity(player: player, interaction: entity):
 		set {_remaining} to getPersistentData({_display}, "crop-lifetime")
 		set {_remaining} to 0 if {_remaining} is not set
 		removeCrop({_display})
-		harvestCrop({_planter}, {_location}, {_cropType}, {_cropAge}, {_remaining})
-		stop
+		set {_harvest} to harvestCrop({_planter}, {_location}, {_cropType}, {_cropAge}, {_remaining})
+		stop if {_harvest} is not set
+		return {_harvest}
 
 	# 味方 (設置者自身も含む)
 	if kitCheckTeam({_player}, {_planter}, true) is true:
@@ -627,8 +631,9 @@ function interactCropEntity(player: player, interaction: entity):
 		set {_remaining} to getPersistentData({_display}, "crop-lifetime")
 		set {_remaining} to 0 if {_remaining} is not set
 		removeCrop({_display})
-		harvestCrop({_planter}, {_location}, {_cropType}, {_cropAge}, {_remaining})
-		stop
+		set {_harvest} to harvestCrop({_planter}, {_location}, {_cropType}, {_cropAge}, {_remaining})
+		stop if {_harvest} is not set
+		return {_harvest}
 
 	# 敵
 	if kitCheckTeam({_player}, {_planter}, false) is true:
@@ -648,8 +653,8 @@ local function breakCrop(loc: location, crop: text):
 	soundHarvest({_loc})
 	particleHarvest({_loc}, {_material})
 
-# 作物をドロップする関数
-local function harvestCrop(player: player, loc: location, crop: text, age: number, remaining: number):
+# 作物をドロップする関数 (ドロップした収穫物(Item)を返す)
+local function harvestCrop(player: player, loc: location, crop: text, age: number, remaining: number) :: entity:
 	breakCrop({_loc}, {_crop})
 	stop if {_age} < 3
 	stop if {_crop} is "sapling"
@@ -679,6 +684,7 @@ local function harvestCrop(player: player, loc: location, crop: text, age: numbe
 	setPersistentData({_itemEntity}, "harvest-lifetime-max", {_life}, "double")
 
 	registerHarvest({_itemEntity})
+	return {_itemEntity}
 
 # 収穫物の種類・効果を設定する関数 (Selective Breeding等からも使用)
 function setHarvestData_Farmer(item: entity, crop: text, rare: boolean = false):
