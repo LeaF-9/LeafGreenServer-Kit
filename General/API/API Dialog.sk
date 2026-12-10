@@ -1,0 +1,808 @@
+# Dialog API Ver1.0.0
+# Minecraft 1.21.6 で追加された「Dialog」を関数で組み立てて表示するためのAPI
+# 内部では SkBee (3.16.0以降) の Dialog 構文を使用しています
+#
+# ■ 基本的な流れ
+#   1. dialogCreate()      でダイアログを作成 (on load などで1回だけ行えばOK)
+#   2. dialogAdd〇〇()     で本文・入力欄・ボタンを追加
+#   3. dialogOpen()        でプレイヤーに表示
+#   4. on dialog click:    でボタンが押されたときの処理を書く
+#
+# ■ 使用例
+#   on load:
+#       dialogCreate("menu", "multi", "メニュー")
+#       dialogAddText("menu", "行き先を選んでください")
+#       dialogAddButton("menu", "spawn", "スポーン")
+#       dialogAddButton("menu", "shop", "ショップ")
+#
+#   on dialog click:
+#       event-data "dialog" is "menu"
+#       if event-data "button" is "spawn":
+#           teleport event-player to spawn of world "world"
+#
+# ■ ダイアログの種類 (dialogCreate の type)
+#   "notice"       : ボタン1つ (未追加の場合は「OK」ボタンを自動で追加)
+#   "confirmation" : ボタン2つ (1つ目 = はい / 2つ目 = いいえ。Escで閉じた場合は「いいえ」扱い)
+#   "multi"        : ボタンを好きなだけ並べられる (columns で列数を指定)
+#
+# ■ on dialog click で取得できる値
+#   event-player          : ボタンを押したプレイヤー
+#   event-data "dialog"   : ダイアログID
+#   event-data "button"   : ボタンID
+#   event-data "tutorial" : チュートリアルID (チュートリアルのページのみ)
+#   event-data "page"     : ページ番号 (チュートリアルのページのみ)
+#   入力欄の値は dialogGetInput(event-player, "入力欄のキー") で取得
+#
+# ■ 文字の装飾について
+#   タイトル・本文・ボタン名などは「文字列」と SkBee の「テキストコンポーネント」の両方を受け付けます
+#   通常の色コード (<gold> や &6 など) は文字列のままで使用できます
+#   16進数カラー (<##FF8800> など) を使う場合は SkBee の mini message を渡してください
+#   例: dialogAddText("menu", mini message from "<#FF8800>オレンジ色の文字")
+#
+# ■ 注意
+#   ダイアログの登録内容はメモリ変数 ({-dialog::*}) のため、サーバー再起動で消えます
+#   必ず on load で登録してください
+
+options:
+	# ダイアログの既定値 (dialogSet〇〇() で個別に変更可能)
+	default-columns: 2  # multiダイアログのボタン列数
+	default-escape: true  # Escキーで閉じられるか
+	default-after-action: "close"  # ボタンを押した後の動作 ("close" / "none" / "wait_for_response")
+
+	# 本文の既定サイズ
+	text-width: 200  # テキストの最大幅 (1~1024)
+	item-width: 16  # アイテム表示の幅 (1~256)
+	item-height: 16  # アイテム表示の高さ (1~256)
+
+	# ボタンの既定サイズ
+	button-width: 150  # ボタンの幅 (1~1024)
+
+	# 入力欄の既定値
+	input-width: 200  # 入力欄の幅 (1~1024)
+	text-input-max-length: 32  # テキスト入力の最大文字数
+	text-input-line-height: 12  # 複数行テキスト入力の1行あたりの高さ (行数 × この値 が入力欄の高さ / 最大512)
+	slider-step: 1  # スライダーの刻み幅
+
+	# notice ダイアログでボタンが未追加の場合に表示するボタン
+	notice-button-id: ok
+	notice-button-label: OK
+
+	# チュートリアルのページ送りボタン
+	tutorial-columns: 2
+	tutorial-back-label: <gray>« 戻る
+	tutorial-next-label: <green>次へ »
+	tutorial-finish-label: <gold>完了
+	tutorial-show-page: true  # タイトルの後ろに (現在ページ/総ページ) を表示するか
+
+
+
+# ボタン押下時に発火するイベント
+# 使い方: on dialog click:
+custom event "DialogClick":
+	pattern: dialog click
+	event-values: player
+
+on quit:
+	delete {-dialogResponse::%uuid of player%::*}
+
+
+
+# ==================================================
+# 作成・設定
+# ==================================================
+
+# ダイアログを作成する (同じIDが既にある場合は上書き)
+# id   : ダイアログID (英数字推奨 / "::" は使用不可)
+# type : "notice" / "confirmation" / "multi"
+# title: タイトル
+function dialogCreate(id: text, type: text = "multi", title: object = ""):
+	if {_type} is not "notice" or "confirmation" or "multi":
+		send "[API Dialog] 不明なダイアログの種類です: %{_type}% (ID: %{_id}%)" to console
+		stop
+
+	delete {-dialog::%{_id}%::*}
+	set {-dialog::%{_id}%::type} to {_type}
+	set {-dialog::%{_id}%::title} to {_title}
+	set {-dialog::%{_id}%::escape} to {@default-escape}
+	set {-dialog::%{_id}%::afterAction} to {@default-after-action}
+	set {-dialog::%{_id}%::columns} to {@default-columns}
+	set {-dialog::%{_id}%::bodyCount} to 0
+	set {-dialog::%{_id}%::inputCount} to 0
+	set {-dialog::%{_id}%::buttonCount} to 0
+
+# ダイアログを削除する
+function dialogDelete(id: text):
+	delete {-dialog::%{_id}%::*}
+
+# ダイアログが存在するか
+function dialogExists(id: text) :: boolean:
+	if {-dialog::%{_id}%::type} is set:
+		return true
+	return false
+
+# タイトルを変更する
+function dialogSetTitle(id: text, title: object):
+	dialogCheck({_id}) is true
+	set {-dialog::%{_id}%::title} to {_title}
+
+# 外部タイトル (他のダイアログやポーズメニューから、このダイアログを開くボタンに表示される名前)
+function dialogSetExternalTitle(id: text, title: object):
+	dialogCheck({_id}) is true
+	set {-dialog::%{_id}%::externalTitle} to {_title}
+
+# Escキーで閉じられるか
+function dialogSetEscape(id: text, escape: boolean):
+	dialogCheck({_id}) is true
+	set {-dialog::%{_id}%::escape} to {_escape}
+
+# ボタンを押した後の動作 ("close": 閉じる / "none": 何もしない / "wait_for_response": 次の画面が来るまで待機)
+function dialogSetAfterAction(id: text, action: text):
+	dialogCheck({_id}) is true
+	if {_action} is not "close" or "none" or "wait_for_response":
+		send "[API Dialog] 不明な after action です: %{_action}% (ID: %{_id}%)" to console
+		stop
+	set {-dialog::%{_id}%::afterAction} to {_action}
+
+# ボタンの列数 (multi のみ有効)
+function dialogSetColumns(id: text, columns: number):
+	dialogCheck({_id}) is true
+	set {-dialog::%{_id}%::columns} to rounded {_columns}
+
+
+
+# ==================================================
+# 本文
+# ==================================================
+
+# テキストを追加する
+function dialogAddText(id: text, text: object, width: number = {@text-width}):
+	dialogCheck({_id}) is true
+	add 1 to {-dialog::%{_id}%::bodyCount}
+	set {_i} to {-dialog::%{_id}%::bodyCount}
+	set {-dialog::%{_id}%::body::%{_i}%::type} to "text"
+	set {-dialog::%{_id}%::body::%{_i}%::value} to {_text}
+	set {-dialog::%{_id}%::body::%{_i}%::width} to rounded {_width}
+
+# アイテムを追加する
+# description: アイテムの右側に表示する説明文 (省略可)
+function dialogAddItem(id: text, item: item, description: object = "", width: number = {@item-width}, height: number = {@item-height}):
+	dialogCheck({_id}) is true
+	add 1 to {-dialog::%{_id}%::bodyCount}
+	set {_i} to {-dialog::%{_id}%::bodyCount}
+	set {-dialog::%{_id}%::body::%{_i}%::type} to "item"
+	set {-dialog::%{_id}%::body::%{_i}%::value} to {_item}
+	set {-dialog::%{_id}%::body::%{_i}%::description} to {_description}
+	if {_description} is "":
+		delete {-dialog::%{_id}%::body::%{_i}%::description}
+	set {-dialog::%{_id}%::body::%{_i}%::width} to rounded {_width}
+	set {-dialog::%{_id}%::body::%{_i}%::height} to rounded {_height}
+
+
+
+# ==================================================
+# 入力欄
+# key: 入力値を取り出すときのキー (英数字と _ のみ使用可)
+# 入力値は on dialog click 内で dialogGetInput(event-player, key) で取得
+# ==================================================
+
+# テキスト入力
+# lines: 2以上で複数行入力になる
+# 取得値: text
+function dialogAddTextInput(id: text, key: text, label: object, initial: text = "", maxLength: number = {@text-input-max-length}, lines: number = 1, width: number = {@input-width}):
+	set {_i} to dialogAddInputBase({_id}, {_key}, "text", {_label})
+	{_i} is set
+	set {-dialog::%{_id}%::input::%{_i}%::initial} to {_initial}
+	set {-dialog::%{_id}%::input::%{_i}%::maxLength} to rounded {_maxLength}
+	set {-dialog::%{_id}%::input::%{_i}%::lines} to rounded {_lines}
+	set {-dialog::%{_id}%::input::%{_i}%::width} to rounded {_width}
+
+# チェックボックス
+# 取得値: boolean
+function dialogAddCheckbox(id: text, key: text, label: object, initial: boolean = false):
+	set {_i} to dialogAddInputBase({_id}, {_key}, "checkbox", {_label})
+	{_i} is set
+	set {-dialog::%{_id}%::input::%{_i}%::initial} to {_initial}
+
+# 選択肢 (選択肢そのものは dialogAddChoice() で追加)
+# 取得値: text (選ばれた選択肢のID)
+function dialogAddChoiceInput(id: text, key: text, label: object, width: number = {@input-width}):
+	set {_i} to dialogAddInputBase({_id}, {_key}, "choice", {_label})
+	{_i} is set
+	set {-dialog::%{_id}%::input::%{_i}%::width} to rounded {_width}
+	set {-dialog::%{_id}%::input::%{_i}%::choiceCount} to 0
+
+# 選択肢を追加する
+# key    : 追加先の選択肢入力欄のキー
+# choice : 選択肢のID (dialogGetInput で返る値)
+# display: 表示名
+# initial: 最初から選ばれている状態にするか (1つの入力欄につき1つまで)
+function dialogAddChoice(id: text, key: text, choice: text, display: object, initial: boolean = false):
+	dialogCheck({_id}) is true
+	set {_i} to {-dialog::%{_id}%::inputKey::%{_key}%}
+	if {-dialog::%{_id}%::input::%{_i}%::kind} is not "choice":
+		send "[API Dialog] 選択肢入力欄が見つかりません: %{_key}% (ID: %{_id}%)" to console
+		stop
+	add 1 to {-dialog::%{_id}%::input::%{_i}%::choiceCount}
+	set {_j} to {-dialog::%{_id}%::input::%{_i}%::choiceCount}
+	set {-dialog::%{_id}%::input::%{_i}%::choice::%{_j}%::id} to {_choice}
+	set {-dialog::%{_id}%::input::%{_i}%::choice::%{_j}%::display} to {_display}
+	set {-dialog::%{_id}%::input::%{_i}%::choice::%{_j}%::initial} to {_initial}
+
+# スライダー
+# 取得値: number
+function dialogAddSlider(id: text, key: text, label: object, start: number, end: number, initial: number, step: number = {@slider-step}, width: number = {@input-width}):
+	set {_i} to dialogAddInputBase({_id}, {_key}, "slider", {_label})
+	{_i} is set
+	set {-dialog::%{_id}%::input::%{_i}%::start} to {_start}
+	set {-dialog::%{_id}%::input::%{_i}%::end} to {_end}
+	set {-dialog::%{_id}%::input::%{_i}%::initial} to {_initial}
+	set {-dialog::%{_id}%::input::%{_i}%::step} to {_step}
+	set {-dialog::%{_id}%::input::%{_i}%::width} to rounded {_width}
+
+# 入力欄の共通部分を登録し、入力欄の番号を返す
+local function dialogAddInputBase(id: text, key: text, kind: text, label: object) :: number:
+	dialogCheck({_id}) is true
+	if {_key} does not match "^[A-Za-z0-9_]+$":
+		send "[API Dialog] 入力欄のキーには英数字と _ のみ使用できます: %{_key}% (ID: %{_id}%)" to console
+		stop
+	if {-dialog::%{_id}%::inputKey::%{_key}%} is set:
+		send "[API Dialog] 入力欄のキーが重複しています: %{_key}% (ID: %{_id}%)" to console
+		stop
+
+	add 1 to {-dialog::%{_id}%::inputCount}
+	set {_i} to {-dialog::%{_id}%::inputCount}
+	set {-dialog::%{_id}%::inputKey::%{_key}%} to {_i}
+	set {-dialog::%{_id}%::input::%{_i}%::kind} to {_kind}
+	set {-dialog::%{_id}%::input::%{_i}%::key} to {_key}
+	set {-dialog::%{_id}%::input::%{_i}%::label} to {_label}
+	return {_i}
+
+
+
+# ==================================================
+# ボタン
+# button: ボタンID (on dialog click の event-data "button" で返る値)
+# ==================================================
+
+# ボタンを追加する
+# notice は1つ、confirmation は2つ (1つ目 = はい / 2つ目 = いいえ)、multi はいくつでも
+function dialogAddButton(id: text, button: text, label: object, tooltip: object = "", width: number = {@button-width}):
+	dialogCheck({_id}) is true
+	add 1 to {-dialog::%{_id}%::buttonCount}
+	set {_i} to {-dialog::%{_id}%::buttonCount}
+	set {-dialog::%{_id}%::button::%{_i}%::id} to {_button}
+	set {-dialog::%{_id}%::button::%{_i}%::label} to {_label}
+	set {-dialog::%{_id}%::button::%{_i}%::tooltip} to {_tooltip}
+	if {_tooltip} is "":
+		delete {-dialog::%{_id}%::button::%{_i}%::tooltip}
+	set {-dialog::%{_id}%::button::%{_i}%::width} to rounded {_width}
+
+# 下部に表示される「終了ボタン」を設定する (multi のみ有効)
+function dialogSetExitButton(id: text, button: text, label: object, tooltip: object = "", width: number = {@button-width}):
+	dialogCheck({_id}) is true
+	set {-dialog::%{_id}%::exit::id} to {_button}
+	set {-dialog::%{_id}%::exit::label} to {_label}
+	set {-dialog::%{_id}%::exit::tooltip} to {_tooltip}
+	if {_tooltip} is "":
+		delete {-dialog::%{_id}%::exit::tooltip}
+	set {-dialog::%{_id}%::exit::width} to rounded {_width}
+
+
+
+# ==================================================
+# 表示・取得
+# ==================================================
+
+# ダイアログをプレイヤーに表示する
+function dialogOpen(player: player, id: text):
+	dialogCheck({_id}) is true
+	set {_type} to {-dialog::%{_id}%::type}
+
+	# タイトル
+	set {_title} to {-dialog::%{_id}%::title}
+	set {_tutorial} to {-dialog::%{_id}%::tutorial}
+	if {_tutorial} is set:
+		set {_page} to {-dialog::%{_id}%::page}
+		set {_maxPage} to {-dialogTutorial::%{_tutorial}%::pageCount}
+		set {_showPage} to {@tutorial-show-page}
+		if {_showPage} is true:
+			if {_title} is a text:
+				set {_title} to "%{_title}% <gray>(%{_page}%/%{_maxPage}%)"
+	set {_externalTitle} to {-dialog::%{_id}%::externalTitle} ? {_title}
+
+	set {_escape} to {-dialog::%{_id}%::escape}
+	set {_afterAction} to {-dialog::%{_id}%::afterAction}
+	set {_columns} to {-dialog::%{_id}%::columns}
+	set {_bodyCount} to {-dialog::%{_id}%::bodyCount}
+	set {_inputCount} to {-dialog::%{_id}%::inputCount}
+
+	# ボタン一覧 (チュートリアルのページ送りボタンを含む)
+	set {_buttonCount} to 0
+	loop {-dialog::%{_id}%::buttonCount} times:
+		add 1 to {_buttonCount}
+		set {_button::%{_buttonCount}%::id} to {-dialog::%{_id}%::button::%loop-number%::id}
+		set {_button::%{_buttonCount}%::label} to {-dialog::%{_id}%::button::%loop-number%::label}
+		set {_button::%{_buttonCount}%::tooltip} to {-dialog::%{_id}%::button::%loop-number%::tooltip}
+		set {_button::%{_buttonCount}%::width} to {-dialog::%{_id}%::button::%loop-number%::width}
+	if {_tutorial} is set:
+		if {_page} > 1:
+			add 1 to {_buttonCount}
+			set {_button::%{_buttonCount}%::id} to "tutorial_back"
+			set {_button::%{_buttonCount}%::label} to "{@tutorial-back-label}"
+			set {_button::%{_buttonCount}%::width} to {@button-width}
+		add 1 to {_buttonCount}
+		if {_page} < {_maxPage}:
+			set {_button::%{_buttonCount}%::id} to "tutorial_next"
+			set {_button::%{_buttonCount}%::label} to "{@tutorial-next-label}"
+		else:
+			set {_button::%{_buttonCount}%::id} to "tutorial_finish"
+			set {_button::%{_buttonCount}%::label} to "{@tutorial-finish-label}"
+		set {_button::%{_buttonCount}%::width} to {@button-width}
+	if {_type} is "notice":
+		if {_buttonCount} is 0:
+			set {_buttonCount} to 1
+			set {_button::1::id} to "{@notice-button-id}"
+			set {_button::1::label} to "{@notice-button-label}"
+			set {_button::1::width} to {@button-width}
+	else if {_type} is "confirmation":
+		if {_buttonCount} is not 2:
+			send "[API Dialog] confirmation ダイアログにはボタンが2つ必要です (現在: %{_buttonCount}%個 / ID: %{_id}%)" to console
+			stop
+	else if {_buttonCount} is 0:
+		send "[API Dialog] multi ダイアログにはボタンが1つ以上必要です (ID: %{_id}%)" to console
+		stop
+
+	# 終了ボタン (multi のみ)
+	if {-dialog::%{_id}%::exit::id} is set:
+		set {_exitId} to {-dialog::%{_id}%::exit::id}
+		set {_exitLabel} to {-dialog::%{_id}%::exit::label}
+		set {_exitTooltip} to {-dialog::%{_id}%::exit::tooltip}
+		set {_exitWidth} to {-dialog::%{_id}%::exit::width}
+
+	# ----- notice -----
+	if {_type} is "notice":
+		open new notice dialog to {_player}:
+			title: {_title}
+			external_title: {_externalTitle}
+			can_close_with_escape: {_escape}
+			after_action: {_afterAction}
+			body:
+				loop {_bodyCount} times:
+					set {_i} to loop-number
+					set {_bodyType} to {-dialog::%{_id}%::body::%{_i}%::type}
+					set {_bodyValue} to {-dialog::%{_id}%::body::%{_i}%::value}
+					set {_bodyWidth} to {-dialog::%{_id}%::body::%{_i}%::width}
+					set {_bodyHeight} to {-dialog::%{_id}%::body::%{_i}%::height}
+					set {_bodyDescription} to {-dialog::%{_id}%::body::%{_i}%::description}
+					if {_bodyType} is "text":
+						add plain message body:
+							contents: {_bodyValue}
+							width: {_bodyWidth}
+					else:
+						add item body:
+							item: {_bodyValue}
+							description:
+								if {_bodyDescription} is set:
+									add plain message body:
+										contents: {_bodyDescription}
+										width: {@text-width}
+							show_decoration: true
+							show_tooltip: true
+							width: {_bodyWidth}
+							height: {_bodyHeight}
+			inputs:
+				loop {_inputCount} times:
+					set {_i} to loop-number
+					set {_inputKind} to {-dialog::%{_id}%::input::%{_i}%::kind}
+					set {_inputKey} to {-dialog::%{_id}%::input::%{_i}%::key}
+					set {_inputLabel} to {-dialog::%{_id}%::input::%{_i}%::label}
+					set {_inputInitial} to {-dialog::%{_id}%::input::%{_i}%::initial}
+					set {_inputWidth} to {-dialog::%{_id}%::input::%{_i}%::width}
+					if {_inputKind} is "text":
+						set {_inputMaxLength} to {-dialog::%{_id}%::input::%{_i}%::maxLength}
+						set {_inputLines} to {-dialog::%{_id}%::input::%{_i}%::lines}
+						if {_inputLines} > 1:
+							set {_inputHeight} to min({_inputLines} * {@text-input-line-height}, 512)
+							add text input:
+								key: {_inputKey}
+								label: {_inputLabel}
+								label_visible: true
+								width: {_inputWidth}
+								initial: {_inputInitial}
+								max_length: {_inputMaxLength}
+								multiline_max_lines: {_inputLines}
+								multiline_height: {_inputHeight}
+						else:
+							add text input:
+								key: {_inputKey}
+								label: {_inputLabel}
+								label_visible: true
+								width: {_inputWidth}
+								initial: {_inputInitial}
+								max_length: {_inputMaxLength}
+					else if {_inputKind} is "checkbox":
+						add boolean input:
+							key: {_inputKey}
+							label: {_inputLabel}
+							initial: {_inputInitial}
+					else if {_inputKind} is "choice":
+						add single option input:
+							key: {_inputKey}
+							label: {_inputLabel}
+							label_visible: true
+							width: {_inputWidth}
+							options:
+								set {_j} to 0
+								while {_j} < {-dialog::%{_id}%::input::%{_i}%::choiceCount}:
+									add 1 to {_j}
+									set {_choiceId} to {-dialog::%{_id}%::input::%{_i}%::choice::%{_j}%::id}
+									set {_choiceDisplay} to {-dialog::%{_id}%::input::%{_i}%::choice::%{_j}%::display}
+									set {_choiceInitial} to {-dialog::%{_id}%::input::%{_i}%::choice::%{_j}%::initial}
+									add options entry:
+										id: {_choiceId}
+										display: {_choiceDisplay}
+										initial: {_choiceInitial}
+					else if {_inputKind} is "slider":
+						set {_inputStart} to {-dialog::%{_id}%::input::%{_i}%::start}
+						set {_inputEnd} to {-dialog::%{_id}%::input::%{_i}%::end}
+						set {_inputStep} to {-dialog::%{_id}%::input::%{_i}%::step}
+						add number range input:
+							key: {_inputKey}
+							label: {_inputLabel}
+							width: {_inputWidth}
+							start: {_inputStart}
+							end: {_inputEnd}
+							step: {_inputStep}
+							initial: {_inputInitial}
+			action:
+				set {_buttonId} to {_button::1::id}
+				set {_buttonLabel} to {_button::1::label}
+				set {_buttonTooltip} to {_button::1::tooltip}
+				set {_buttonWidth} to {_button::1::width}
+				add callback action button:
+					label: {_buttonLabel}
+					tooltip: {_buttonTooltip}
+					width: {_buttonWidth}
+					trigger:
+						dialogOnClick(event-player, {_id}, {_buttonId}, event-nbt)
+
+	# ----- confirmation -----
+	else if {_type} is "confirmation":
+		open new confirmation dialog to {_player}:
+			title: {_title}
+			external_title: {_externalTitle}
+			can_close_with_escape: {_escape}
+			after_action: {_afterAction}
+			body:
+				loop {_bodyCount} times:
+					set {_i} to loop-number
+					set {_bodyType} to {-dialog::%{_id}%::body::%{_i}%::type}
+					set {_bodyValue} to {-dialog::%{_id}%::body::%{_i}%::value}
+					set {_bodyWidth} to {-dialog::%{_id}%::body::%{_i}%::width}
+					set {_bodyHeight} to {-dialog::%{_id}%::body::%{_i}%::height}
+					set {_bodyDescription} to {-dialog::%{_id}%::body::%{_i}%::description}
+					if {_bodyType} is "text":
+						add plain message body:
+							contents: {_bodyValue}
+							width: {_bodyWidth}
+					else:
+						add item body:
+							item: {_bodyValue}
+							description:
+								if {_bodyDescription} is set:
+									add plain message body:
+										contents: {_bodyDescription}
+										width: {@text-width}
+							show_decoration: true
+							show_tooltip: true
+							width: {_bodyWidth}
+							height: {_bodyHeight}
+			inputs:
+				loop {_inputCount} times:
+					set {_i} to loop-number
+					set {_inputKind} to {-dialog::%{_id}%::input::%{_i}%::kind}
+					set {_inputKey} to {-dialog::%{_id}%::input::%{_i}%::key}
+					set {_inputLabel} to {-dialog::%{_id}%::input::%{_i}%::label}
+					set {_inputInitial} to {-dialog::%{_id}%::input::%{_i}%::initial}
+					set {_inputWidth} to {-dialog::%{_id}%::input::%{_i}%::width}
+					if {_inputKind} is "text":
+						set {_inputMaxLength} to {-dialog::%{_id}%::input::%{_i}%::maxLength}
+						set {_inputLines} to {-dialog::%{_id}%::input::%{_i}%::lines}
+						if {_inputLines} > 1:
+							set {_inputHeight} to min({_inputLines} * {@text-input-line-height}, 512)
+							add text input:
+								key: {_inputKey}
+								label: {_inputLabel}
+								label_visible: true
+								width: {_inputWidth}
+								initial: {_inputInitial}
+								max_length: {_inputMaxLength}
+								multiline_max_lines: {_inputLines}
+								multiline_height: {_inputHeight}
+						else:
+							add text input:
+								key: {_inputKey}
+								label: {_inputLabel}
+								label_visible: true
+								width: {_inputWidth}
+								initial: {_inputInitial}
+								max_length: {_inputMaxLength}
+					else if {_inputKind} is "checkbox":
+						add boolean input:
+							key: {_inputKey}
+							label: {_inputLabel}
+							initial: {_inputInitial}
+					else if {_inputKind} is "choice":
+						add single option input:
+							key: {_inputKey}
+							label: {_inputLabel}
+							label_visible: true
+							width: {_inputWidth}
+							options:
+								set {_j} to 0
+								while {_j} < {-dialog::%{_id}%::input::%{_i}%::choiceCount}:
+									add 1 to {_j}
+									set {_choiceId} to {-dialog::%{_id}%::input::%{_i}%::choice::%{_j}%::id}
+									set {_choiceDisplay} to {-dialog::%{_id}%::input::%{_i}%::choice::%{_j}%::display}
+									set {_choiceInitial} to {-dialog::%{_id}%::input::%{_i}%::choice::%{_j}%::initial}
+									add options entry:
+										id: {_choiceId}
+										display: {_choiceDisplay}
+										initial: {_choiceInitial}
+					else if {_inputKind} is "slider":
+						set {_inputStart} to {-dialog::%{_id}%::input::%{_i}%::start}
+						set {_inputEnd} to {-dialog::%{_id}%::input::%{_i}%::end}
+						set {_inputStep} to {-dialog::%{_id}%::input::%{_i}%::step}
+						add number range input:
+							key: {_inputKey}
+							label: {_inputLabel}
+							width: {_inputWidth}
+							start: {_inputStart}
+							end: {_inputEnd}
+							step: {_inputStep}
+							initial: {_inputInitial}
+			actions:
+				loop 2 times:
+					set {_buttonId} to {_button::%loop-number%::id}
+					set {_buttonLabel} to {_button::%loop-number%::label}
+					set {_buttonTooltip} to {_button::%loop-number%::tooltip}
+					set {_buttonWidth} to {_button::%loop-number%::width}
+					add callback action button:
+						label: {_buttonLabel}
+						tooltip: {_buttonTooltip}
+						width: {_buttonWidth}
+						trigger:
+							dialogOnClick(event-player, {_id}, {_buttonId}, event-nbt)
+
+	# ----- multi -----
+	else:
+		open new multi action dialog to {_player}:
+			title: {_title}
+			external_title: {_externalTitle}
+			can_close_with_escape: {_escape}
+			after_action: {_afterAction}
+			columns: {_columns}
+			body:
+				loop {_bodyCount} times:
+					set {_i} to loop-number
+					set {_bodyType} to {-dialog::%{_id}%::body::%{_i}%::type}
+					set {_bodyValue} to {-dialog::%{_id}%::body::%{_i}%::value}
+					set {_bodyWidth} to {-dialog::%{_id}%::body::%{_i}%::width}
+					set {_bodyHeight} to {-dialog::%{_id}%::body::%{_i}%::height}
+					set {_bodyDescription} to {-dialog::%{_id}%::body::%{_i}%::description}
+					if {_bodyType} is "text":
+						add plain message body:
+							contents: {_bodyValue}
+							width: {_bodyWidth}
+					else:
+						add item body:
+							item: {_bodyValue}
+							description:
+								if {_bodyDescription} is set:
+									add plain message body:
+										contents: {_bodyDescription}
+										width: {@text-width}
+							show_decoration: true
+							show_tooltip: true
+							width: {_bodyWidth}
+							height: {_bodyHeight}
+			inputs:
+				loop {_inputCount} times:
+					set {_i} to loop-number
+					set {_inputKind} to {-dialog::%{_id}%::input::%{_i}%::kind}
+					set {_inputKey} to {-dialog::%{_id}%::input::%{_i}%::key}
+					set {_inputLabel} to {-dialog::%{_id}%::input::%{_i}%::label}
+					set {_inputInitial} to {-dialog::%{_id}%::input::%{_i}%::initial}
+					set {_inputWidth} to {-dialog::%{_id}%::input::%{_i}%::width}
+					if {_inputKind} is "text":
+						set {_inputMaxLength} to {-dialog::%{_id}%::input::%{_i}%::maxLength}
+						set {_inputLines} to {-dialog::%{_id}%::input::%{_i}%::lines}
+						if {_inputLines} > 1:
+							set {_inputHeight} to min({_inputLines} * {@text-input-line-height}, 512)
+							add text input:
+								key: {_inputKey}
+								label: {_inputLabel}
+								label_visible: true
+								width: {_inputWidth}
+								initial: {_inputInitial}
+								max_length: {_inputMaxLength}
+								multiline_max_lines: {_inputLines}
+								multiline_height: {_inputHeight}
+						else:
+							add text input:
+								key: {_inputKey}
+								label: {_inputLabel}
+								label_visible: true
+								width: {_inputWidth}
+								initial: {_inputInitial}
+								max_length: {_inputMaxLength}
+					else if {_inputKind} is "checkbox":
+						add boolean input:
+							key: {_inputKey}
+							label: {_inputLabel}
+							initial: {_inputInitial}
+					else if {_inputKind} is "choice":
+						add single option input:
+							key: {_inputKey}
+							label: {_inputLabel}
+							label_visible: true
+							width: {_inputWidth}
+							options:
+								set {_j} to 0
+								while {_j} < {-dialog::%{_id}%::input::%{_i}%::choiceCount}:
+									add 1 to {_j}
+									set {_choiceId} to {-dialog::%{_id}%::input::%{_i}%::choice::%{_j}%::id}
+									set {_choiceDisplay} to {-dialog::%{_id}%::input::%{_i}%::choice::%{_j}%::display}
+									set {_choiceInitial} to {-dialog::%{_id}%::input::%{_i}%::choice::%{_j}%::initial}
+									add options entry:
+										id: {_choiceId}
+										display: {_choiceDisplay}
+										initial: {_choiceInitial}
+					else if {_inputKind} is "slider":
+						set {_inputStart} to {-dialog::%{_id}%::input::%{_i}%::start}
+						set {_inputEnd} to {-dialog::%{_id}%::input::%{_i}%::end}
+						set {_inputStep} to {-dialog::%{_id}%::input::%{_i}%::step}
+						add number range input:
+							key: {_inputKey}
+							label: {_inputLabel}
+							width: {_inputWidth}
+							start: {_inputStart}
+							end: {_inputEnd}
+							step: {_inputStep}
+							initial: {_inputInitial}
+			actions:
+				loop {_buttonCount} times:
+					set {_buttonId} to {_button::%loop-number%::id}
+					set {_buttonLabel} to {_button::%loop-number%::label}
+					set {_buttonTooltip} to {_button::%loop-number%::tooltip}
+					set {_buttonWidth} to {_button::%loop-number%::width}
+					add callback action button:
+						label: {_buttonLabel}
+						tooltip: {_buttonTooltip}
+						width: {_buttonWidth}
+						trigger:
+							dialogOnClick(event-player, {_id}, {_buttonId}, event-nbt)
+			exit_action:
+				if {_exitId} is set:
+					set {_buttonId} to {_exitId}
+					add callback action button:
+						label: {_exitLabel}
+						tooltip: {_exitTooltip}
+						width: {_exitWidth}
+						trigger:
+							dialogOnClick(event-player, {_id}, {_buttonId}, event-nbt)
+
+# 表示中のダイアログを閉じる
+function dialogClose(player: player):
+	close dialog of {_player}
+
+# 最後に押したボタンのダイアログの入力値を取得する
+# text入力: text / チェックボックス: boolean / 選択肢: text (選択肢ID) / スライダー: number
+function dialogGetInput(player: player, key: text) :: object:
+	return {-dialogResponse::%uuid of {_player}%::%{_key}%}
+
+
+
+# ==================================================
+# チュートリアル (ページ送り)
+# ページは「チュートリアルID:ページ番号」というIDの multi ダイアログとして作成されます
+# 「戻る」「次へ」「完了」ボタンは表示時に自動で追加されます
+# (on dialog click で button が "tutorial_back" / "tutorial_next" / "tutorial_finish" として届きます)
+#
+# 使用例
+#   on load:
+#       dialogTutorialCreate("intro", "チュートリアル")
+#       set {_p} to dialogTutorialAddPage("intro")
+#       dialogAddText({_p}, "1ページ目です")
+#       set {_p} to dialogTutorialAddPage("intro")
+#       dialogAddText({_p}, "2ページ目です")
+#
+#   dialogTutorialOpen(player, "intro")
+# ==================================================
+
+# チュートリアルを作成する (同じIDが既にある場合は上書き)
+function dialogTutorialCreate(tutorial: text, title: object):
+	loop {-dialogTutorial::%{_tutorial}%::pageCount} times:
+		dialogDelete("%{_tutorial}%:%loop-number%")
+	delete {-dialogTutorial::%{_tutorial}%::*}
+	set {-dialogTutorial::%{_tutorial}%::title} to {_title}
+	set {-dialogTutorial::%{_tutorial}%::pageCount} to 0
+
+# ページを追加し、そのページのダイアログIDを返す
+# 返ってきたIDに dialogAddText() などで内容を追加してください
+function dialogTutorialAddPage(tutorial: text) :: text:
+	if {-dialogTutorial::%{_tutorial}%::pageCount} is not set:
+		send "[API Dialog] 未登録のチュートリアルです: %{_tutorial}%" to console
+		stop
+	add 1 to {-dialogTutorial::%{_tutorial}%::pageCount}
+	set {_page} to {-dialogTutorial::%{_tutorial}%::pageCount}
+	set {_id} to "%{_tutorial}%:%{_page}%"
+
+	dialogCreate({_id}, "multi", {-dialogTutorial::%{_tutorial}%::title})
+	dialogSetColumns({_id}, {@tutorial-columns})
+	set {-dialog::%{_id}%::tutorial} to {_tutorial}
+	set {-dialog::%{_id}%::page} to {_page}
+	return {_id}
+
+# チュートリアルを表示する
+function dialogTutorialOpen(player: player, tutorial: text, page: number = 1):
+	set {_maxPage} to {-dialogTutorial::%{_tutorial}%::pageCount}
+	if {_maxPage} is not set:
+		send "[API Dialog] 未登録のチュートリアルです: %{_tutorial}%" to console
+		stop
+	if {_page} is not between 1 and {_maxPage}:
+		send "[API Dialog] ページ番号が範囲外です: %{_page}% (チュートリアル: %{_tutorial}% / 総ページ: %{_maxPage}%)" to console
+		stop
+	dialogOpen({_player}, "%{_tutorial}%:%rounded {_page}%")
+
+# チュートリアルの総ページ数
+function dialogTutorialGetPageCount(tutorial: text) :: number:
+	return {-dialogTutorial::%{_tutorial}%::pageCount} ? 0
+
+
+
+# ==================================================
+# 内部処理
+# ==================================================
+
+# ダイアログが存在するか確認し、無ければコンソールに警告する
+local function dialogCheck(id: text) :: boolean:
+	if {-dialog::%{_id}%::type} is set:
+		return true
+	send "[API Dialog] 未登録のダイアログです: %{_id}%" to console
+	return false
+
+# ボタンが押されたときの処理
+# 入力値の保存 → チュートリアルのページ送り → on dialog click の発火 の順で処理する
+local function dialogOnClick(player: player, id: text, button: text, nbt: object = ""):
+	set {_uuid} to uuid of {_player}
+
+	# 入力値を保存 (入力欄が無いダイアログでは nbt が届かないため "" のまま / その場合 inputCount は0なので読み取りは行われない)
+	delete {-dialogResponse::%{_uuid}%::*}
+	loop {-dialog::%{_id}%::inputCount} times:
+		set {_kind} to {-dialog::%{_id}%::input::%loop-number%::kind}
+		set {_key} to {-dialog::%{_id}%::input::%loop-number%::key}
+		if {_kind} is "checkbox":
+			set {-dialogResponse::%{_uuid}%::%{_key}%} to boolean tag {_key} of {_nbt}
+		else if {_kind} is "slider":
+			set {-dialogResponse::%{_uuid}%::%{_key}%} to float tag {_key} of {_nbt}
+		else:
+			set {-dialogResponse::%{_uuid}%::%{_key}%} to string tag {_key} of {_nbt}
+
+	# チュートリアルのページ送り
+	set {_tutorial} to {-dialog::%{_id}%::tutorial}
+	if {_tutorial} is set:
+		set {_page} to {-dialog::%{_id}%::page}
+		if {_button} is "tutorial_back":
+			dialogTutorialOpen({_player}, {_tutorial}, {_page} - 1)
+		else if {_button} is "tutorial_next":
+			dialogTutorialOpen({_player}, {_tutorial}, {_page} + 1)
+
+	# on dialog click を発火
+	set {_values::player} to {_player}
+	set {_data::dialog} to {_id}
+	set {_data::button} to {_button}
+	if {_tutorial} is set:
+		set {_data::tutorial} to {_tutorial}
+		set {_data::page} to {_page}
+	call custom event "DialogClick" with {_values::*} and data {_data::*}

@@ -1,0 +1,116 @@
+# API Dialog の動作確認用 (OP限定)
+# /dialogtest <notice|confirm|multi|input|tutorial|texture>
+# 確認が終わったらこのファイルは削除して問題ありません
+
+on load:
+	# notice: 本文 (テキスト / アイテム) + ボタン1つ
+	dialogCreate("test_notice", "notice", "<gold>お知らせ")
+	dialogAddText("test_notice", "これは <yellow>notice<reset> ダイアログです。")
+	dialogAddText("test_notice", mini message from "<#FF8800>16進数カラーの例 (mini message)")
+	dialogAddItem("test_notice", diamond sword, "アイテム表示の例です")
+	dialogAddButton("test_notice", "ok", "<green>了解", "クリックで閉じます")
+
+	# confirmation: はい / いいえ
+	dialogCreate("test_confirm", "confirmation", "<red>確認")
+	dialogAddText("test_confirm", "本当に実行しますか？")
+	dialogAddButton("test_confirm", "yes", "<green>はい")
+	dialogAddButton("test_confirm", "no", "<red>いいえ")
+
+	# multi: ボタン複数 + 終了ボタン
+	dialogCreate("test_multi", "multi", "<aqua>メニュー")
+	dialogAddText("test_multi", "ボタンを選んでください")
+	dialogSetColumns("test_multi", 3)
+	dialogAddButton("test_multi", "a", "ボタンA")
+	dialogAddButton("test_multi", "b", "ボタンB")
+	dialogAddButton("test_multi", "c", "ボタンC")
+	dialogSetExitButton("test_multi", "exit", "<gray>閉じる")
+
+	# 入力欄
+	dialogCreate("test_input", "multi", "<light purple>入力テスト")
+	dialogAddTextInput("test_input", "name", "名前", "Steve", 16)
+	dialogAddTextInput("test_input", "comment", "コメント (複数行)", "", 200, 4)
+	dialogAddCheckbox("test_input", "agree", "利用規約に同意する")
+	dialogAddChoiceInput("test_input", "team", "チーム")
+	dialogAddChoice("test_input", "team", "red", "<red>赤チーム", true)
+	dialogAddChoice("test_input", "team", "blue", "<blue>青チーム")
+	dialogAddSlider("test_input", "level", "レベル", 0, 100, 50, 5)
+	dialogAddButton("test_input", "submit", "<green>送信")
+
+	# チュートリアル
+	dialogTutorialCreate("test_tutorial", "<yellow>チュートリアル")
+	set {_p} to dialogTutorialAddPage("test_tutorial")
+	dialogAddText({_p}, "ようこそ！ これは1ページ目です。")
+	set {_p} to dialogTutorialAddPage("test_tutorial")
+	dialogAddText({_p}, "2ページ目です。アイテムも表示できます。")
+	dialogAddItem({_p}, golden apple, "金のリンゴ")
+	set {_p} to dialogTutorialAddPage("test_tutorial")
+	dialogAddText({_p}, "最後のページです。「完了」を押してください。")
+
+command /dialogtest [<text>]:
+	executable by: players
+	trigger:
+		player is op
+		if arg-1 is "notice":
+			dialogOpen(player, "test_notice")
+		else if arg-1 is "confirm":
+			dialogOpen(player, "test_confirm")
+		else if arg-1 is "multi":
+			dialogOpen(player, "test_multi")
+		else if arg-1 is "input":
+			dialogOpen(player, "test_input")
+		else if arg-1 is "tutorial":
+			dialogTutorialOpen(player, "test_tutorial")
+		else if arg-1 is "texture":
+			dialogTestTexture(player)
+		else:
+			send "<gray>/dialogtest <notice|confirm|multi|input|tutorial|texture>"
+
+# テクスチャ表示 (API TextObjectContents.sk の getSkBeeTextFormat を使用)
+# プレイヤーの頭は開く人ごとに異なるため、開くたびに作り直す
+function dialogTestTexture(player: player):
+	# タイトル
+	dialogCreate("test_texture", "multi", getSkBeeTextFormat("<block:diamond_block> <aqua>テクスチャ表示"))
+
+	# 本文
+	dialogAddText("test_texture", getSkBeeTextFormat("<head:%{_player}%> %{_player}% さん、ようこそ！"))
+	dialogAddText("test_texture", getSkBeeTextFormat("<item:diamond_sword> アイテム (item:diamond_sword)"))
+	dialogAddText("test_texture", getSkBeeTextFormat("<block:diamond_block> ブロック (block:diamond_block)"))
+	dialogAddText("test_texture", getSkBeeTextFormat("<effect:speed><effect:regeneration><effect:strength> エフェクトアイコン"))
+	dialogAddText("test_texture", getSkBeeTextFormat("<##FF8800>色の引き継ぎ <item:golden_apple> アイコンの後ろもオレンジ"))
+
+	# 選択肢の表示名
+	dialogAddChoiceInput("test_texture", "effect", "エフェクト")
+	dialogAddChoice("test_texture", "effect", "speed", getSkBeeTextFormat("<effect:speed> 移動速度上昇"), true)
+	dialogAddChoice("test_texture", "effect", "strength", getSkBeeTextFormat("<effect:strength> 攻撃力上昇"))
+
+	# ボタン名・ツールチップ
+	set {_label} to getSkBeeTextFormat("<item:golden_apple> 金のリンゴ")
+	set {_tooltip} to getSkBeeTextFormat("<head:%{_player}%> ツールチップにも表示できます")
+	dialogAddButton("test_texture", "apple", {_label}, {_tooltip})
+	dialogAddButton("test_texture", "sword", getSkBeeTextFormat("<item:diamond_sword> ダイヤの剣"))
+	dialogSetExitButton("test_texture", "exit", "<gray>閉じる")
+
+	dialogOpen({_player}, "test_texture")
+
+on dialog click:
+	set {_dialog} to event-data "dialog"
+	set {_button} to event-data "button"
+	if {_dialog} does not start with "test_":
+		stop
+
+	send "<gray>[DialogTest] dialog: <white>%{_dialog}%<gray> / button: <white>%{_button}%" to event-player
+	set {_tutorial} to event-data "tutorial"
+	set {_page} to event-data "page"
+	if {_tutorial} is set:
+		send "<gray>[DialogTest] tutorial: <white>%{_tutorial}%<gray> / page: <white>%{_page}%" to event-player
+		if {_button} is "tutorial_finish":
+			send "<gold>チュートリアル完了！" to event-player
+
+	if {_dialog} is "test_input":
+		loop "name", "comment", "agree", "team" and "level":
+			set {_value} to dialogGetInput(event-player, loop-value)
+			send "<gray>  %loop-value%: <white>%{_value}%" to event-player
+
+	if {_dialog} is "test_texture":
+		set {_value} to dialogGetInput(event-player, "effect")
+		send "<gray>  effect: <white>%{_value}%" to event-player
