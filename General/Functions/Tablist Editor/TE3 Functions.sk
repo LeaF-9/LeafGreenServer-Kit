@@ -6,6 +6,7 @@ import:
 	com.github.retrooper.packetevents.protocol.player.UserProfile
 	com.github.retrooper.packetevents.protocol.player.TextureProperty
 	com.github.retrooper.packetevents.protocol.player.GameMode
+	com.github.retrooper.packetevents.wrapper.PacketWrapper
 
 	net.kyori.adventure.text.Component
 
@@ -13,8 +14,16 @@ import:
 	java.util.EnumSet
 	java.lang.Math
 	java.lang.String
+	java.lang.Object as JavaObject
 
 	org.bukkit.Bukkit
+
+# 指定プレイヤーへパケットを送信する
+# PlayerManager.sendPacket には (Object, Object) と (Object, PacketWrapper) の2つのオーバーロードがあり、
+# 型を明示しないと skript-reflect がJVM起動ごとに不定な順序で片方を選んでしまう
+# (Object, Object) 版が選ばれた起動ではパケットが一切送られず、Tablistが空になるため、PacketWrapper版を明示指定する
+function tablist_send_packet(target: player, packet: object):
+	PacketEvents.getAPI().getPlayerManager().sendPacket[JavaObject, PacketWrapper]({_target}, {_packet})
 
 function tablist_build_actions() :: object:
 	return EnumSet.of(Action.ADD_PLAYER, Action.UPDATE_LISTED, Action.UPDATE_DISPLAY_NAME)
@@ -54,8 +63,8 @@ function tablist_send_slot_packet(slot: number):
 	set {_packet} to new WrapperPlayServerPlayerInfoUpdate(tablist_build_actions(), {_list})
 
 	loop all players:
-		PacketEvents.getAPI().getPlayerManager().sendPacket(loop-player, {_removepacket})
-		PacketEvents.getAPI().getPlayerManager().sendPacket(loop-player, {_packet})
+		tablist_send_packet(loop-player, {_removepacket})
+		tablist_send_packet(loop-player, {_packet})
 
 function tablist_send_all_slots(target: player):
 	set {_removelist} to new ArrayList()
@@ -69,8 +78,8 @@ function tablist_send_all_slots(target: player):
 	set {_removepacket} to new WrapperPlayServerPlayerInfoRemove({_removelist})
 	set {_packet} to new WrapperPlayServerPlayerInfoUpdate(tablist_build_actions(), {_list})
 
-	PacketEvents.getAPI().getPlayerManager().sendPacket({_target}, {_removepacket})
-	PacketEvents.getAPI().getPlayerManager().sendPacket({_target}, {_packet})
+	tablist_send_packet({_target}, {_removepacket})
+	tablist_send_packet({_target}, {_packet})
 
 # ---- 公開関数(仕様書のsetTablistSlotに相当) ----
 # texturevalue / texturesignature を使わない場合は "" を渡す

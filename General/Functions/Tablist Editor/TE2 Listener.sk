@@ -54,6 +54,11 @@ function tablist_on_packet_send(proxyself: object, event: object):
 	{_event}.markForReEncode(true)
 
 on load:
+	# /sk reload 時にリスナーが多重登録されないよう、前回登録分を解除してから登録し直す
+	if {-tablist::listenercommon} is set:
+		PacketEvents.getAPI().getEventManager().unregisterListener({-tablist::listenercommon})
+		delete {-tablist::listenercommon}
+
 	set {_functions::onPacketSend} to function reference "tablist_on_packet_send"
 	set {-tablist::listener} to new proxy instance of PacketListener using {_functions::*}
-	PacketEvents.getAPI().getEventManager().registerListener({-tablist::listener}, PacketListenerPriority.NORMAL)
+	set {-tablist::listenercommon} to PacketEvents.getAPI().getEventManager().registerListener({-tablist::listener}, PacketListenerPriority.NORMAL)
