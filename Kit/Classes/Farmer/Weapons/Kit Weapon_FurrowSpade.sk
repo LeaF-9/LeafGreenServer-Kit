@@ -1,9 +1,20 @@
 # weapon-name: Furrow Spade
 
 options:
-	effect-meter: 10
-	effect-damage: 2
+	# 深耕
+	effect-meter: 10  # 深耕の射程 (m)
+	effect-radius: 1.5  # 深耕地点ごとの効果範囲 (ヒット判定 / 刈り取り / 設置候補)
+	effect-damage: 1.5
 	stun-tick: 30
+
+	# 成長済作物の設置 (深耕範囲内の設置可能なマスごとに1度だけ判定)
+	plant-chance: 30
+	plant-lifetime-tick: 20
+
+	# 刈り取った収穫物を深耕の進行方向へ弾き飛ばす強さ
+	knock-power: 0.4  # 水平方向
+	knock-height: 0.3  # 上方向
+	knock-particle-tick: 15  # 弾き飛ばした収穫物の軌跡演出の最大時間
 
 
 
@@ -20,9 +31,10 @@ local function effectCultivate(player: player):
 	set {_baseloc} to head of {_player}
 	set {_baseVector} to setEffectVector({_player})
 	set {_baseVector} to {_baseVector}.normalize()
+	set {_knockVector} to setKnockVector({_player})
 
 	set {_checkBelowMeter} to 10
-	
+
 	set {_count} to {@effect-meter}
 	set {_tickrate} to 2
 	set {_m} to 0
@@ -42,21 +54,41 @@ local function effectCultivate(player: player):
 			continue if block at {_checkLoc} is not passable
 			continue if block below {_checkLoc} is passable
 			set {_effectLoc} to {_checkLoc}
-		
-		set {_nowhits::*} to effectDig({_player}, {_effectLoc}, {_hits::*}) if {_effectLoc} is set
-		add {_nowhits::*} to {_hits::*} if (size of {_nowhits::*}) > 0
+
+		if {_effectLoc} is set:
+			# 敵へのヒット
+			delete {_nowhits::*}
+			set {_nowhits::*} to effectDig({_player}, {_effectLoc}, {_hits::*})
+			add {_nowhits::*} to {_hits::*} if (size of {_nowhits::*}) > 0
+
+			# 成長済作物の刈り取り (この深耕で設置した作物は対象外)
+			effectHarvest({_player}, {_effectLoc}, {_knockVector}, {_plantedKeys::*})
+
+			# 成長済作物の設置
+			loop all blocks in radius {@effect-radius} around {_effectLoc}:
+				set {_checkBlock} to loop-block
+				continue if {_checkBlock} is not passable
+				continue if block below {_checkBlock} is passable
+				set {_checkLocation} to location of {_checkBlock}
+				set {_key} to getBlockKey({_checkLocation})
+				continue if {_rolledKeys::*} contains {_key}
+				add {_key} to {_rolledKeys::*}
+
+				chance of {@plant-chance}%:
+					add {_key} to {_plantedKeys::*}
+					effectPlant({_player}, {_checkLocation})
+
 		wait a tick if mod(loop-number, {_tickrate}) is 0
 
 local function effectDig(player: player, loc: location, hits: entities) :: entities:
 	soundDig({_loc})
 	particleDig({_loc})
-	loop all entities in radius 1.5 around {_loc}:
+	loop all entities in radius {@effect-radius} around {_loc}:
 		kitCheckTeam({_player}, loop-entity, false, true) is true
 		loop-entity.isOnGround() is true
 		{_hits::*} does not contain loop-entity
 		add loop-entity to {_nowhits::*}
 		effectHit({_player}, loop-entity)
-		effectPlant({_player}, loop-entity) if checkEntityType(loop-entity, player) is true
 	return {_nowhits::*}
 
 local function effectHit(player: player, entity: entity):
@@ -65,19 +97,32 @@ local function effectHit(player: player, entity: entity):
 	kitDamage({_player}, {_entity}, {@effect-damage}, "深耕")
 	kitStun({_entity}, {@stun-tick})
 
-local function effectPlant(player: player, entity: entity):
-	set {_loc} to location of block at {_entity}
+# 深耕地点の成長済作物を刈り取る関数 (収穫物は深耕の進行方向へ弾き飛ばす)
+local function effectHarvest(player: player, loc: location, knock: vector, excludes: texts):
+	loop all interactions in radius {@effect-radius} around {_loc}:
+		set {_interaction} to loop-interaction
+		continue if getPersistentData({_interaction}, "crop-interaction") is not true
+		set {_display} to {_interaction}.getVehicle()
+		continue if {_display} is not set
+
+		set {_age} to getPersistentData({_display}, "crop-age")
+		continue if {_age} is not set
+		continue if {_age} < 3
+		continue if {_excludes::*} contains getBlockKey(location of {_display})
+
+		set {_harvest} to interactCropEntity({_player}, {_interaction})
+		continue if {_harvest} is not set
+		effectKnock({_harvest}, {_knock})
+
+local function effectKnock(item: entity, knock: vector):
+	set velocity of {_item} to {_knock}
+	soundKnock({_item})
+	particleKnock({_item})
+
+local function effectPlant(player: player, loc: location):
+	plantCrop_Farmer({_player}, {_loc}, "non-selected", true, {@plant-lifetime-tick})
 	soundPlant({_loc})
-
-	loop all blocks in radius 1.5 around {_loc}:
-		set {_checkBlock} to loop-block
-		continue if {_checkBlock} is not passable
-		set {_checkLocation} to location of {_checkBlock}
-		continue if block below {_checkBlock} is passable
-
-		particlePlant({_checkLocation})
-		add {_checkLocation} to {_locs::*}
-	plantCrop_Farmer({_player}, {_locs::*})
+	particlePlant({_loc})
 
 local function setEffectVector(player: player) :: vector:
 	set {_playerLoc} to head of {_player}
@@ -86,7 +131,7 @@ local function setEffectVector(player: player) :: vector:
 	set {_groundLoc} to {_playerLoc}
 	set pitch of {_groundLoc} to 0
 	set {_groundVec} to {_groundLoc}.getDirection().normalize()
-	
+
 	set {_maxAngle} to 45
 	set {_limitAngle} to Math.toRadians({_maxAngle})
 
@@ -100,12 +145,29 @@ local function setEffectVector(player: player) :: vector:
 		set {_playerVec} to {_calcVec}
 	return {_playerVec}
 
+# 収穫物を弾き飛ばすベクトルを返す関数 (視点の水平方向 + 上方向)
+local function setKnockVector(player: player) :: vector:
+	set {_loc} to head of {_player}
+	set pitch of {_loc} to 0
+	set {_dir} to {_loc}.getDirection().normalize()
+
+	set {_x} to {_dir}.getX() * {@knock-power}
+	set {_z} to {_dir}.getZ() * {@knock-power}
+	return vector({_x}, {@knock-height}, {_z})
+
+# ブロック座標のキーを返す関数 (設置済/判定済のマスの判別用)
+local function getBlockKey(loc: location) :: text:
+	set {_x} to {_loc}.getBlockX()
+	set {_y} to {_loc}.getBlockY()
+	set {_z} to {_loc}.getBlockZ()
+	return "%{_x}%:%{_y}%:%{_z}%"
+
 
 
 local function particleDig(loc: location):
 	set {_count} to a random integer between 5 and 10
 
-	loop all blocks in radius 1.5 around {_loc}:
+	loop all blocks in radius {@effect-radius} around {_loc}:
 		loop-block is passable
 		block below loop-block is not passable
 
@@ -130,6 +192,11 @@ local function particleHit(entity: entity):
 		spawnParticle_Vector(crit, {_v}, 0.9, {_el})
 
 local function particlePlant(loc: location):
+	add rgb(124, 201, 79) to {_colors::*}
+	add rgb(104, 181, 62) to {_colors::*}
+	add rgb(146, 214, 96) to {_colors::*}
+	add rgb(88, 166, 58) to {_colors::*}
+
 	set {_amount} to a random integer between 8 and 12
 	loop {_amount} times:
 		set {_el} to moveRandomLocation({_loc}, 0.5)
@@ -137,6 +204,44 @@ local function particlePlant(loc: location):
 			spawnParticle_Block(dirt, {_el})
 			continue
 		spawnParticle_BlockData(falling_dust, brown concrete, {_el})
+
+	set {_amount} to a random integer between 6 and 10
+	loop {_amount} times:
+		set {_el} to moveRandomLocation({_loc}, 0.4)
+		set {_color} to a random element out of {_colors::*}
+		spawnParticle_Dust({_color}, 0.8, {_el})
+
+local function particleKnock(item: entity):
+	add rgb(255, 213, 110) to {_colors.trail::*}
+	add rgb(245, 196, 85) to {_colors.trail::*}
+	add rgb(255, 225, 140) to {_colors.trail::*}
+	add rgb(235, 185, 95) to {_colors.trail::*}
+
+	add rgb(134, 96, 67) to {_colors.soil::*}
+	add rgb(120, 85, 58) to {_colors.soil::*}
+	add rgb(150, 110, 75) to {_colors.soil::*}
+	add rgb(110, 78, 52) to {_colors.soil::*}
+
+	# 刈り取り地点で土が跳ねる
+	set {_loc} to location of {_item}
+	add 0.2 to y of {_loc}
+	set {_amount} to a random integer between 6 and 10
+	loop {_amount} times:
+		set {_el} to moveRandomLocation({_loc}, 0.4)
+		set {_color} to a random element out of {_colors.soil::*}
+		spawnParticle_Dust({_color}, 1, {_el})
+
+	# 弾き飛ばした収穫物の軌跡
+	loop {@knock-particle-tick} times:
+		stop if {_item}.isDead() is true
+		if loop-number > 2:
+			stop if {_item}.isOnGround() is true
+
+		set {_el} to location of {_item}
+		add 0.25 to y of {_el}
+		set {_color} to a random element out of {_colors.trail::*}
+		spawnParticle_Dust({_color}, 0.8, {_el})
+		wait a tick
 
 local function soundDig(loc: location):
 	playSound("block.gravel.break", 1, 0.6, {_loc})
@@ -146,3 +251,10 @@ local function soundHit(entity: entity):
 	playSound("entity.ravager.step", 1, 1.5, {_loc})
 
 local function soundPlant(loc: location):
+	playSound("item.crop.plant", 1, 1.1, {_loc})
+	playSound("block.rooted_dirt.place", 0.8, 1.2, {_loc})
+
+local function soundKnock(item: entity):
+	set {_loc} to location of {_item}
+	playSound("block.crop.break", 1, 1.2, {_loc})
+	playSound("entity.snowball.throw", 0.8, 0.8, {_loc})
