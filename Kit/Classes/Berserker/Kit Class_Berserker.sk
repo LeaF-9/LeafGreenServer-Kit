@@ -3,6 +3,8 @@ options:
 	berserk-range: 6
 	berserk-damage: 1
 
+	berserk-weakness-member: 1
+
 on damage of player:
 	damage was caused by attack
 	set {_attacker} to getAttacker(victim)
@@ -57,9 +59,11 @@ function kitTimerBerserker(player: player):
 			set {_range} to kitEffect_BerserkTime_GetRadius()
 
 		set {_exist} to false
+		set {_num} to 0
 		loop all players in radius {_range} around {_player}:
 			loop-player is not {_player}
-			set {_exist} to true
+			add 1 to {_num}
+			set {_exist} to true if {_num} > {@berserk-weakness-member}
 
 		if {_exist} is false:
 			applyEffect({_player}, weakness, 3, 20, true)
