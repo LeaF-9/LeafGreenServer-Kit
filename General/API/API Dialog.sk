@@ -278,6 +278,7 @@ function dialogAddButton(id: text, button: text, label: object, tooltip: object 
 	set {-dialog::%{_id}%::button::%{_i}%::width} to rounded {_width}
 
 # 下部に表示される「終了ボタン」を設定する (multi のみ有効)
+# ※通常のボタンが0個の場合は、この終了ボタンだけを持つ notice として表示される
 function dialogSetExitButton(id: text, button: text, label: object, tooltip: object = "", width: number = {@button-width}):
 	dialogCheck({_id}) is true
 	set {-dialog::%{_id}%::exit::id} to {_button}
@@ -338,6 +339,19 @@ function dialogOpen(player: player, id: text):
 			set {_button::%{_buttonCount}%::id} to "tutorial_finish"
 			set {_button::%{_buttonCount}%::label} to "{@tutorial-finish-label}"
 		set {_button::%{_buttonCount}%::width} to {@button-width}
+
+	# multi でボタンが0個かつ終了ボタンのみ設定されている場合
+	# Minecraft の仕様上 multi にはボタンが1つ以上必要なため、終了ボタンを唯一のボタンとして notice で表示する
+	if {_type} is "multi":
+		if {_buttonCount} is 0:
+			if {-dialog::%{_id}%::exit::id} is set:
+				set {_type} to "notice"
+				set {_buttonCount} to 1
+				set {_button::1::id} to {-dialog::%{_id}%::exit::id}
+				set {_button::1::label} to {-dialog::%{_id}%::exit::label}
+				set {_button::1::tooltip} to {-dialog::%{_id}%::exit::tooltip}
+				set {_button::1::width} to {-dialog::%{_id}%::exit::width}
+
 	if {_type} is "notice":
 		if {_buttonCount} is 0:
 			set {_buttonCount} to 1

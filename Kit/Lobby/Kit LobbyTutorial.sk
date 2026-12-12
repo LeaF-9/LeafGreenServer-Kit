@@ -1,0 +1,217 @@
+# Kit PvP チュートリアル (Dialog)
+# showKitTutorials(player) で1ページ目を表示する
+#
+# 使用API
+# - General/API/API Dialog.sk            : ダイアログの作成・表示
+# - General/API/API TextObjectContents.sk : getSkBeeTextFormat (文中のアイコン表示)
+#
+# ページ構成 (ダイアログID は "kitTutorial_<ページ名>")
+# top
+# ├ kitpvp     : Kit PvPについて (参加方法・観戦方法を含む)
+# ├ kit        : Kitについて
+# │ ├ genre      : Kitのジャンルについて
+# │ ├ customize  : Kitのカスタマイズ方法
+# │ ├ passive    : Passive効果の確認方法
+# │ ├ ultimate   : 必殺技(Ultimate Skill)について
+# │ └ skillcheck : Skill Checkについて
+# ├ rules      : マップ/ゲームルールについて
+# │ ├ tdm / dtc / ctf / sh / cp : 各ゲームルール
+# │ └ balance  : チーム人数差によるポイント増減変化について
+# └ effects    : サーバ特有の状態効果について
+
+options:
+	allay-name: "§2§lチュートリアル"
+
+	text-width: 300  # 本文の最大幅 (1~1024)
+	button-width: 250  # ボタンの幅 (1~1024)
+	columns: 2  # ボタンの列数
+
+	# 文字の装飾
+	title-color: <##32cd32>§l
+	server-name: <##7fff00>§lLeaf <##32cd32>§lGreen <##00923f>§lServer§r
+	back-label: <gray>« 戻る
+	close-label: <gray>閉じる
+
+on load:
+	setupKitTutorials()
+
+# チュートリアルを表示する (1ページ目)
+function showKitTutorials(player: player):
+	dialogOpen({_player}, "kitTutorial_top")
+
+# ページ内のボタンが押されたとき
+# - ボタンID "back"           : 親ページへ戻る
+# - ボタンID "kitTutorial_〇〇" : そのページを開く
+on dialog click:
+	set {_dialog} to event-data "dialog"
+	{_dialog} starts with "kitTutorial_"
+	set {_button} to event-data "button"
+	if {_button} is "back":
+		dialogOpen(event-player, {-KitTutorialParent::%{_dialog}%})
+	else if {_button} starts with "kitTutorial_":
+		dialogOpen(event-player, {_button})
+
+on rightclick on allay:
+	set {_entity} to clicked entity
+
+	set {_name} to display name of {_entity}
+	showKitTutorials(player) if {_name} is {@allay-name}
+
+
+# ==================================================
+# ページ作成用の関数
+# ==================================================
+
+# ページを作成する
+# parent: 戻る先のページ名 ("" の場合は「閉じる」ボタンになる)
+local function kitTutorialPage(page: text, parent: text, title: text):
+	set {_id} to "kitTutorial_%{_page}%"
+	dialogCreate({_id}, "multi", getSkBeeTextFormat({_title}))
+	dialogSetColumns({_id}, {@columns})
+	if {_parent} is "":
+		delete {-KitTutorialParent::%{_id}%}
+		dialogSetExitButton({_id}, "close", "{@close-label}", "", {@button-width})
+	else:
+		set {-KitTutorialParent::%{_id}%} to "kitTutorial_%{_parent}%"
+		dialogSetExitButton({_id}, "back", "{@back-label}", "", {@button-width})
+
+# 本文 (1段落) を追加する
+local function kitTutorialText(page: text, text: text):
+	dialogAddText("kitTutorial_%{_page}%", getSkBeeTextFormat({_text}), {@text-width})
+
+# 別ページへのボタンを追加する
+local function kitTutorialLink(page: text, target: text, label: text):
+	dialogAddButton("kitTutorial_%{_page}%", "kitTutorial_%{_target}%", getSkBeeTextFormat({_label}), "", {@button-width})
+
+
+
+# ==================================================
+# ページ内容
+# ※アイコンタグ (<item:〇〇> など) の前には色の影響を受けないよう §r を付ける
+# ==================================================
+
+local function setupKitTutorials():
+	delete {-KitTutorialParent::*}
+
+	# ----- 1ページ目 -----
+	kitTutorialPage("top", "", "{@server-name} <white>§lチュートリアル")
+	kitTutorialText("top", "{@server-name}へようこそ!%nl%このサーバでは<gold>Kit PvP§rを遊ぶことができます!")
+	kitTutorialText("top", "以下を読むことで,サーバについて詳しく学ぶことができるかも?")
+	kitTutorialLink("top", "kitpvp", "Kit PvPについて")
+	kitTutorialLink("top", "kit", "Kitについて")
+	kitTutorialLink("top", "rules", "マップ/ゲームルールについて")
+	kitTutorialLink("top", "effects", "サーバ特有の状態効果について")
+
+	# ----- Kit PvPについて -----
+	kitTutorialPage("kitpvp", "top", "{@title-color}Kit PvPについて")
+	kitTutorialText("kitpvp", "<gold>Kit PvP§rは、{@server-name}におけるPvPゲームの一つです。")
+	kitTutorialText("kitpvp", "<yellow>36種以上のKit§r、<yellow>5種のゲームモード§r、<yellow>60超のマップ§rで戦う、チームワーク重視のスキル・PvPです!%nl%数あるKitの中から1つを選び、様々なゲームルールの中でスキルを駆使して戦います!%nl%また、{@server-name}において、メインゲームというべき立ち位置にあります。")
+	kitTutorialText("kitpvp", "インベントリの一番左にある§r<item:nether_star><aqua>ネザースター§rをクリックすることで参加できます。%nl%また、ロビー中央にいる§r<item:vindicator_spawn_egg><aqua>ヴィンディケーター§rをクリックでも参加できます。%nl%ゲーム開始後は<yellow>途中参加§rも可能です!")
+	kitTutorialText("kitpvp", "<gold>Kit PvP§rでは、ゲーム開催時に試合を観戦することもできます。%nl%インベントリにある§r<item:ender_eye><blue>エンダーアイ§rをクリックすることで観戦することができます。%nl%また、ロビー中央にいる§r<item:villager_spawn_egg><blue>村人§rをクリックすることでも観戦できます。")
+	kitTutorialText("kitpvp", "ゲームの流れを理解したいときは、一度観戦してみると掴めるものがあるかも...?")
+
+	# ----- Kitについて -----
+	kitTutorialPage("kit", "top", "{@title-color}Kitについて")
+	kitTutorialText("kit", "Kitには<yellow>6種類のジャンル§rに分かれた<yellow>36種以上§rのもので構成されています。")
+	kitTutorialText("kit", "Kitには、戦闘のメインとなる「§r<item:iron_sword><red>Weapon§r」、戦闘のサポートとなる「§r<item:feather><aqua>Skill§r」が存在します。%nl%Kit一つにWeaponは3つ、Skillは8つ用意されています。%nl%各々、用意されたものから気に入ったWeaponを1つ、Skillを3つ選びます。%nl%試合開始前、または試合中にKitをカスタマイズして戦闘に挑みましょう!")
+	kitTutorialText("kit", "また、Kit特有の効果も存在します。%nl%特定条件下または操作時に勝手に発動してくれる「<green>Passive§r」、必殺技ゲージが貯まると発動することができる「§r<item:nether_star><light purple>Ultimate Skill§r」があります。")
+	kitTutorialText("kit", "<gray>(長々と説明を見るよりも実際に体験しないと分からないな...)§rと思ったそこのアナタ!%nl%<gold>Skill Check§rというKitをお試しできるワールドがありますので、こちらで思う存分お試しください!")
+	kitTutorialLink("kit", "genre", "Kitのジャンルについて")
+	kitTutorialLink("kit", "customize", "Kitのカスタマイズ方法")
+	kitTutorialLink("kit", "passive", "Passive効果の確認方法")
+	kitTutorialLink("kit", "ultimate", "必殺技(Ultimate Skill)について")
+	kitTutorialLink("kit", "skillcheck", "Skill Checkについて")
+
+	# ----- Kitのジャンルについて -----
+	kitTutorialPage("genre", "kit", "{@title-color}Kitのジャンルについて")
+	kitTutorialText("genre", "Kitは、「§r<block:red_concrete><red>Attacker§r」、「§r<block:yellow_concrete><yellow>Magician§r」、「§r<block:lime_concrete><green>Shooter§r」、「§r<block:light_blue_concrete><aqua>Acrobat§r」、「§r<block:blue_concrete><blue>Tank§r」、「§r<block:pink_concrete><light purple>Support§r」の6種類に分かれています。%nl%それぞれ得意分野が違うため、自身のプレイスタイルに合ったジャンルのKitを選ぶと手に馴染みやすいかも...?")
+	kitTutorialText("genre", "§r<block:red_concrete><red>Attacker§r: 近接戦闘を得意とするKit群。高火力攻撃が強み。射程外攻撃に弱い。%nl%§r<block:yellow_concrete><yellow>Magician§r: 特殊攻撃を用いて戦うKit群。従来には無い戦闘が可能。難易度が高め。%nl%§r<block:lime_concrete><green>Shooter§r: 遠距離から攻撃を行うKit群。射程外から安全に戦闘できる。近接戦闘が苦手。%nl%§r<block:light_blue_concrete><aqua>Acrobat§r: 機動力が非常に高いKit群。立体的な戦闘ができる。真っ向勝負は難しい。%nl%§r<block:blue_concrete><blue>Tank§r: 圧倒的な防御力を誇るKit群。味方の防御面をカバーできる。決め手に欠ける。%nl%§r<block:pink_concrete><light purple>Support§r: 味方のサポートに徹したKit群。味方の戦闘支援が大得意。戦闘は基本不可。")
+
+	# ----- Kitのカスタマイズ方法 -----
+	kitTutorialPage("customize", "kit", "{@title-color}Kitのカスタマイズ方法")
+	kitTutorialText("customize", "ロビー滞在時は、インベントリの§r<block:crafting_table_front><gold>作業台§rをクリックするとカスタマイズ画面に遷移します。%nl%また、ロビーに点在する§r<block:smithing_table_front><gold>鍛冶台§rで<red>Weapon§rを、§r<block:fletching_table_front><gold>矢細工台§rで<aqua>Skill§rをカスタマイズできます。")
+	kitTutorialText("customize", "試合中も、Kitを選ぶ前にインベントリの§r<block:crafting_table_front><gold>作業台§rをクリックするとカスタマイズできます!")
+	kitTutorialText("customize", "<red>Weapon§rは、使いたいWeaponをクリックすることで選択できます。%nl%<aqua>Skill§rは、使いたいSkill3つをスロットに配置し、右下の「§r<item:nether_star><yellow>Save Skills§r」をクリックすると選択完了します!")
+	kitTutorialText("customize", "ぜひ、色んなWeapon/Skillを試して自分なりの最強Kitを編み出してみてください!")
+
+	# ----- Passive効果の確認方法 -----
+	kitTutorialPage("passive", "kit", "{@title-color}Passive効果の確認方法")
+	kitTutorialText("passive", "Kit選択画面において、Kitアイコンを「<yellow>SHIFT§r」+「<yellow>左クリック§r」することで、Kitの概要を表示できます。%nl%一番下の行に、<green>Passive§r一覧がありますのでこちらで効果を確認してください。")
+
+	# ----- 必殺技(Ultimate Skill)について -----
+	kitTutorialPage("ultimate", "kit", "{@title-color}必殺技(Ultimate Skill)について")
+	kitTutorialText("ultimate", "<gold>Kit PvP§rでは、攻撃やアシスト、キルなどによって「<green>経験値バー§r」のゲージが溜まっていきます...%nl%このゲージが<yellow>100§rまで貯まると、インベントリに「§r<item:nether_star><light purple>ネザースター§r」が現れます。%nl%このネザースターをクリックすることで<light purple>必殺技(Ultimate Skill)§rが発動します。%nl%必殺技は、うまく扱うとゲームの勝敗に大きな影響を及ぼすことができます!是非活用してみてください!")
+	kitTutorialText("ultimate", "必殺技の効果は、Kitの概要(Kit選択画面でアイコンをSHIFT+左クリック)において、右下の§r<item:nether_star><light purple>ネザースター§rにて確認できます。%nl%また発動直後、チャット欄にも表示されます。")
+
+	# ----- Skill Checkについて -----
+	kitTutorialPage("skillcheck", "kit", "{@title-color}Skill Checkについて")
+	kitTutorialText("skillcheck", "<gold>Skill Check§rは、試合参加前にKitをお試しすることができるワールドです。")
+	kitTutorialText("skillcheck", "Lobby滞在時に、インベントリ真ん中の§r<item:flower_banner_pattern><gold>旗の模様§rをクリックすることで移動できます。%nl%また、Lobby初期地点の右側の建物内にいる§r<item:villager_spawn_egg><gold>村人§rをクリックでも移動できます。")
+
+	# ----- マップ/ゲームルールについて -----
+	kitTutorialPage("rules", "top", "{@title-color}マップ/ゲームルールについて")
+	kitTutorialText("rules", "マップにはそれぞれ、<yellow>チーム数§rと<yellow>ゲームルール§rが定められています。%nl%ゲームルールごとにそれぞれ勝利条件が違います。")
+	kitTutorialText("rules", "また、チーム人数に差がある際は、ポイントの増減が変更されることがあります。")
+	kitTutorialLink("rules", "tdm", "§r<item:iron_sword><gold>Team Death Match")
+	kitTutorialLink("rules", "dtc", "§r<item:diamond_pickaxe><gold>Destroy The Core")
+	kitTutorialLink("rules", "ctf", "§r<block:white_wool><gold>Capture The Flag")
+	kitTutorialLink("rules", "sh", "§r<item:sheep_spawn_egg><gold>Sheep Hunt")
+	kitTutorialLink("rules", "cp", "§r<item:ender_eye><gold>Control Point")
+	kitTutorialLink("rules", "balance", "チーム人数差によるポイント増減変化について")
+
+	# ----- Team Death Match -----
+	kitTutorialPage("tdm", "rules", "§r<item:iron_sword>{@title-color}Team Death Match")
+	kitTutorialText("tdm", "一番オーソドックスな、「<red>キル数§r」が勝利条件のルールです。%nl%一番最初にチームキル数がゴールポイントに達したチームの勝利です!")
+	kitTutorialText("tdm", "<gray>タイムアップ時は、チームキル数が一番多いチームの勝利になります!")
+
+	# ----- Destroy The Core -----
+	kitTutorialPage("dtc", "rules", "§r<item:diamond_pickaxe>{@title-color}Destroy The Core")
+	kitTutorialText("dtc", "敵の陣地にある「<aqua>コアブロック§r」を破壊するゲームです。%nl%チーム色に発光しているブロックが「<aqua>コアブロック§r」となります。%nl%コアブロックには、それぞれ耐久値が設定されています。%nl%コアブロックが破壊されると、その耐久値が減っていきます。%nl%耐久値が0になると、そのコアブロックは爆発して無効化されます。")
+	kitTutorialText("dtc", "チームのコアブロックが全て破壊されると、メンバーは強制的に「<dark gray>Bandit§r」というチームに加入します。%nl%このチームには勝利条件もなく、敵のコアも破壊できず、一撃で死んでしまう中立の立場になります。%nl%<gray>(Bandit加入時はキルデス等の戦績が換算されません。)")
+	kitTutorialText("dtc", "最後まで、コアブロックをキープできたチームの勝利です!%nl%<gray>タイムアップ時は、コアブロックの耐久値合計が一番多いチームの勝利になります!")
+
+	# ----- Capture The Flag -----
+	kitTutorialPage("ctf", "rules", "§r<block:white_wool>{@title-color}Capture The Flag")
+	kitTutorialText("ctf", "旗の「<yellow>所持時間§r」に応じて勝敗が決するゲームです。%nl%マップの中心地点に、「<white>白色のフラッグ§r」がスポーンします。%nl%フラッグは接近することで取得することができます。%nl%フラッグ取得時、そのプレイヤーは「<yellow>フラッグ所有者§r」となり、WeaponやSkill等の発動が不可能になります。%nl%「<yellow>フラッグ所有者§r」がいるチームは、1秒毎にチームポイントが加算されていきます。")
+	kitTutorialText("ctf", "チームのポイントが大きく優勢である場合、フラッグ所有者に対するダメージが<red>倍増§rします。%nl%逆にポイントが劣勢である場合は、所有者に対するダメージが<aqua>半減§rします。")
+	kitTutorialText("ctf", "フラッグを長く所有し、チームポイントがゴールに達したチームの勝利です!%nl%<gray>タイムアップ時は、チームポイントを一番多く獲得したチームの勝利になります!")
+
+	# ----- Sheep Hunt -----
+	kitTutorialPage("sh", "rules", "§r<item:sheep_spawn_egg>{@title-color}Sheep Hunt")
+	kitTutorialText("sh", "確保した「<yellow>羊の匹数§r」で勝敗を決めるルールです。%nl%マップの中心地点に、定期的に羊が湧くポイントが存在します。%nl%羊は、<yellow>スニークをしばらく長押し§rすることで引き連れることが出来るようになります。%nl%この羊を、チームのスポーン地点付近に存在する「<aqua>確保地点§r」に連れていくことでポイントに換算されます。")
+	kitTutorialText("sh", "中央に召喚される羊は、大きく分けて2種類居ます。%nl%一般的に召喚される「<white>子羊§r」は、<yellow>1ポイント§rとして換算されます。また、3匹まで引き連れることが可能です。%nl%極稀に召喚される「<gold>大羊§r」は、<yellow>3ポイント§rとして換算されます。その分引き連れるのの時間がかかり、引き連れることができるのは1匹のみです。")
+	kitTutorialText("sh", "また敵陣地にいる羊も、スニーク長押しによって引き連れることが可能です。%nl%敵のポイントを奪うことも可能ですので、隙を見て羊を盗りにいくのも一つの戦術です。")
+	kitTutorialText("sh", "多くの羊を確保し、チームポイントがゴールに達したチームの勝利です!%nl%<gray>タイムアップ時は、チームポイントを一番多く獲得したチームの勝利になります!")
+
+	# ----- Control Point -----
+	kitTutorialPage("cp", "rules", "§r<item:ender_eye>{@title-color}Control Point")
+	kitTutorialText("cp", "ステージの至る所に、「<aqua>ポイントエリア§r」が存在します。%nl%この「<aqua>ポイントエリア§r」は、エリア内に滞在することで占領することができます。%nl%占領が完了すると、1秒おきにそのエリアのポイント数が加算されていきます。")
+	kitTutorialText("cp", "ポイントエリアには階級が存在し、得られるポイント数が異なります。%nl%§r<block:iron_block><white>鉄§r: 1pt / §r<block:gold_block><gold>金§r: 3pt / §r<block:diamond_block><aqua>ダイヤ§r: 5pt")
+	kitTutorialText("cp", "また敵に占領されたポイントエリアは、滞在することで占領を解除することが可能です。%nl%敵プレイヤーが居なければ、自分達のポイントエリアとして奪ってしまいましょう。")
+	kitTutorialText("cp", "ポイントエリアを占領し、チームポイントがゴールに達したチームの勝利です!%nl%<gray>タイムアップ時は、チームポイントを一番多く獲得したチームの勝利になります!")
+
+	# ----- チーム人数差によるポイント増減変化について -----
+	kitTutorialPage("balance", "rules", "{@title-color}チーム人数差によるポイント増減変化について")
+	kitTutorialText("balance", "人数差による有利不利を極力排除するため、チーム人数差に応じて得られるポイントを<aqua>半減§rすることがあります。%nl%結果発表時にチームポイントが小数になったりするのはこの機能によるものです。")
+	kitTutorialText("balance", "§r<item:iron_sword><gold>Team Death Match%nl%§r人数有利チームのキルポイントを半減")
+	kitTutorialText("balance", "§r<item:diamond_pickaxe><gold>Destroy The Core%nl%§r人数有利チームのコア破壊ポイントを半減")
+	kitTutorialText("balance", "§r<block:white_wool><gold>Capture The Flag%nl%§r人数有利チームの獲得ポイントを半減")
+	kitTutorialText("balance", "§r<item:sheep_spawn_egg><gold>Sheep Hunt%nl%§r人数有利チームの羊の換算ポイントを半減")
+	kitTutorialText("balance", "§r<item:ender_eye><gold>Control Point%nl%§r人数有利チームの獲得ポイントを半減")
+
+	# ----- サーバ特有の状態効果について -----
+	kitTutorialPage("effects", "top", "{@title-color}サーバ特有の状態効果について")
+	kitTutorialText("effects", "<gold>Kit PvP§rでは、ポーション効果の他にオリジナルの状態異常が存在します。%nl%これらはKitのSkillやWeaponによって付与されます。%nl%効果に関しては付与するSkill/Weaponの説明欄に補足として記載されています。")
+
+	kitTutorialText("effects", "<green>§l- バフ効果 -")
+	kitTutorialText("effects", "§r<effect:invisibility><green>§l透明%nl%§r対象者を透明化します。%nl%従来の透明エフェクトより強力で、防具や音すら発しません。%nl%ダメージを受ける、敵に左クリックされる、発光が付与されることで強制解除されます。")
+	kitTutorialText("effects", "§r<effect:absorption><green>§l無敵%nl%§rダメージを完全に無効化します。%nl%効果付与中のプレイヤーには、上記アイコンが周囲を回転しています。")
+
+	kitTutorialText("effects", "<red>§l- デバフ効果 -")
+	kitTutorialText("effects", "§r<item:redstone><red>§l出血%nl%§r効果中、回復が不可能になります。%nl%10秒おきに❤1真ダメージを受けます。この際、30%%で止血します。")
+	kitTutorialText("effects", "§r<item:snowball><red>§l凍結%nl%§r効果中、移動が不可能になります。%nl%効果中の被ダメージが0.75倍になります。%nl%発火すると❤3ダメージを受け、効果が強制終了します。")
+	kitTutorialText("effects", "§r<effect:glowing><red>§l麻痺%nl%§r効果中、スキル効果を発動することが不可能になります。%nl%またこの間、クールタイムが一切進まなくなります。")
+	kitTutorialText("effects", "§r<effect:slowness><red>§l眩暈%nl%§r攻撃速度が低下し、連打での与ダメージが激減します。%nl%また射撃時、投擲物がまっすぐ飛ばなくなります。")
+	kitTutorialText("effects", "§r<effect:night_vision><red>§l睡眠%nl%§r効果中、移動が不可能になります。%nl%ダメージを受けると起床し、効果が強制終了します。")
+	kitTutorialText("effects", "§r<item:spyglass><red>§l追跡%nl%§r付与されたプレイヤーは、経路に痕跡が残留するようになります。%nl%この痕跡に触れられた敵に、位置が把握されます。")
+	kitTutorialText("effects", "§r<effect:bad_omen><red>§l恐怖%nl%§r効果中、音が聞こえなくなります。%nl%また、10m以上離れたプレイヤーを視認できなくなります。")
