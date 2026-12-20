@@ -111,3 +111,10 @@ local function kitParticle_SallyFatalities_Strength(undead: entity):  # 攻撃�
 on damage:
 	getPersistentData(victim, "sally-fatalities") is set
 	set damage to 100
+
+on combust:  # 死霊馬が日光で着火するのを防止
+	set {_entity} to event.getEntity()
+	getPersistentData({_entity}, "sally-fatalities") is set
+	# 炎・溶岩(ByBlock)や攻撃(ByEntity)による着火は対象外
+	event.getClass().getSimpleName() is "EntityCombustEvent"
+	cancel event
