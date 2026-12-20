@@ -135,26 +135,32 @@ function kitTimerGhost(player: player):
 local function startSpiritTimer(player: player):
 	set {_timer.id} to getSpiritTimerID({_player})
 	create bossbar titled "&4&lSpirit&0: &5&l%{Kit-Spirits::%{_player}%}%" and id {_timer.id} for {_player} with progress {Kit-Spirits::%{_player}%} with colors red with style segmented 10
-	while {Class::%{_player}%} is "Ghost":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "SpiritTimer", {_uuid})
+	while getKitStats({_player}, "SpiritTimer") is {_uuid}:
 		delete {_target}
-		set {_spiritDistance} to 50
-		loop all players in radius {@spirit-max-distance} around {_player}:
-			kitCheckTeam(loop-player, {_player}, false) is true
-			set {_distance} to distance between {_player} and loop-player
-			if {_spiritDistance} > {_distance}:
-				set {_spiritDistance} to {_distance}
-				set {_target} to loop-player
+		if getKitClass({_player}) is not "Ghost":
+			deleteKitStats({_player}, "SpiritTimer")
+			continue
+		if metadata value "Phren Possession" of {_player} is not set:
+			set {_spiritDistance} to 50
+			loop all players in radius {@spirit-max-distance} around {_player}:
+				kitCheckTeam(loop-player, {_player}, false) is true
+				set {_distance} to distance between {_player} and loop-player
+				if {_spiritDistance} > {_distance}:
+					set {_spiritDistance} to {_distance}
+					set {_target} to loop-player
 
-		if {_spiritDistance} <= 30:
-			set {_spirit} to getSpiritGain({_spiritDistance})
-			add {_spirit} to {Kit-Spirits::%{_player}%}
+			if {_spiritDistance} <= 30:
+				set {_spirit} to getSpiritGain({_spiritDistance})
+				add {_spirit} to {Kit-Spirits::%{_player}%}
 
-			set {_subtract} to getHealthSubtraction({_spiritDistance})
-			set {_health} to health of {_target}
-			subtract {_subtract} from {_health}
-			set health of {_target} to {_health}
+				set {_subtract} to getHealthSubtraction({_spiritDistance})
+				set {_health} to health of {_target}
+				subtract {_subtract} from {_health}
+				set health of {_target} to {_health}
 
-			particleSpirit({_player}, {_target}, {_spirit})
+				particleSpirit({_player}, {_target}, {_spirit})
 
 		set bossbar {_timer.id} title to "&4&lSpirit&0: &5&l%{Kit-Spirits::%{_player}%}%"
 		set bossbar {_timer.id} value to {Kit-Spirits::%{_player}%}
