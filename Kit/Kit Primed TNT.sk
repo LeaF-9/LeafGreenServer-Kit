@@ -32,6 +32,8 @@ on explode:
 options:
 	data-firework: "firework-projectile"
 	data-firework-shooter: "firework-shooter"
+	fake-explosion-volume: 1  # makeFakeExplosionの音量
+	fake-explosion-pitch: 1  # makeFakeExplosionの音の高さ
 
 on damage of player with priority LOWEST:
 	if damage was caused by block explosion or entity explosion:
@@ -48,6 +50,11 @@ function kitFireworkData() :: text:
 
 function kitFireworkDataShooter() :: text:
 	return {@data-firework-shooter}
+
+# 見た目と音だけの爆発 (ダメージなし)
+function makeFakeExplosion(loc: location):
+	playSound("entity.generic.explode", {@fake-explosion-volume}, {@fake-explosion-pitch}, {_loc})
+	spawnParticle(explosion, {_loc})
 
 function kitExplosion(attacker: player, power: number, loc: location, bool: boolean = false):
 	set {_values::player} to {_attacker}
