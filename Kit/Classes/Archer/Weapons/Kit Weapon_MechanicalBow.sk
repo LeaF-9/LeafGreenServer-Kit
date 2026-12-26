@@ -9,7 +9,7 @@ options:
 
 	heat-value: 8
 	cool-tick: 3
-	cooldown-tick: 60
+	cooldown-tick: 100
 	timer-prefix: "MechanicalBow-"
 
 on projectile hit:
@@ -116,14 +116,19 @@ local function effectTempTimer(player: player):
 			delete {_timer.ok}
 			stop
 		
-		# 冷却処理
-		add 1 to {_timer.num}
-		if mod({_timer.num}, {_cooltick}) is 0:
-			subtract 1 from {_value}
-			setKitStats({_player}, {@stats-temp}, {_value})
+		# 冷却処理 (スニーク中は冷却しない / 退出時はループが残らないよう冷却を続行)
+		if any:
+			{_player} is not sneaking
+			{_player} is not online
+		then:
+			add 1 to {_timer.num}
+			if mod({_timer.num}, {_cooltick}) is 0:
+				subtract 1 from {_value}
+				setKitStats({_player}, {@stats-temp}, {_value})
 		
 		# タイマー処理
 		set bossbar {_timer.id} value to {_value}
+	remove bossbar {_timer.id}
 
 local function effectOverheat(player: player):
 	# オーバーヒート処理
