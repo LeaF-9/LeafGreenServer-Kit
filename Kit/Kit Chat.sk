@@ -19,6 +19,7 @@ on chat with priority lowest:
 	if any:
 		{TrueTeam::%player%} is not set
 		(first characters of {_message}) is "!"
+		{Kit-ChatMode::%player%} is "global"
 	then:
 		broadcast "%{_p}%§r%player's display name%§r%{_s}%§r§b:§r %{_message}%"
 		stop
@@ -34,3 +35,34 @@ on chat with priority lowest:
 		{_ok} is true
 
 		message formatted "§6[%{_color}%§l§nTeam§6]§r%{_p}%§r%player's display name%§r%{_s}%§r§b:§r §6%{_message}%" to loop-player
+
+# {Kit-ChatMode::%player%}: "global"なら全体チャット、未設定ならチームチャット
+# {TrueTeam::%player%}の削除時に合わせてリセットされる
+command /chat [<text>]:
+	description: 試合中のチャットの送信先(全体/チーム)を切り替えます
+	usage: /chat <global/team>
+	executable by: player
+	trigger:
+		if {TrueTeam::%player%} is not set:
+			message "§cこのコマンドは試合中のみ使用できます!" to player
+			stop
+
+		if arg 1 is not set:  # 引数なしの場合は現在と逆のモードにする
+			if {Kit-ChatMode::%player%} is "global":
+				set {_mode} to "team"
+			else:
+				set {_mode} to "global"
+		else if arg 1 is "global" or "g":
+			set {_mode} to "global"
+		else if arg 1 is "team" or "t":
+			set {_mode} to "team"
+		else:
+			message "§c使い方: §e/chat global §7(g) §c/ §e/chat team §7(t)" to player
+			stop
+
+		if {_mode} is "global":
+			set {Kit-ChatMode::%player%} to "global"
+			message "§aチャットを§b§l全体チャット§aに切り替えました" to player
+		else:
+			delete {Kit-ChatMode::%player%}
+			message "§aチャットを§6§lチームチャット§aに切り替えました" to player
