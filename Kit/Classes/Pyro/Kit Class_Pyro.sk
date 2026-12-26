@@ -2,7 +2,12 @@
 
 # Timer
 function kitTimerPyro(player: player):
-	while {Class::%{_player}%} is "Pyro":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "PyroTimer", {_uuid})
+	while getKitStats({_player}, "PyroTimer") is {_uuid}:
+		if getKitClass({_player}) is not "Pyro":
+			deleteKitStats({_player}, "PyroTimer")
+			continue
 		# Water Rejection
 		set {_loc.floor} to location of {_player}
 		if block at {_loc.floor} is water:

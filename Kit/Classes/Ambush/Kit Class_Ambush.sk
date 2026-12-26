@@ -162,7 +162,12 @@ on damage of player:
 
 # Timer
 function kitTimerAmbush(player: player):
-	while {Class::%{_player}%} is "Ambush":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "AmbushTimer", {_uuid})
+	while getKitStats({_player}, "AmbushTimer") is {_uuid}:
+		if getKitClass({_player}) is not "Ambush":
+			deleteKitStats({_player}, "AmbushTimer")
+			continue
 		set {_spyaction} to metadata value {@metadata-spyaction} of {_player}
 		if {_spyaction} is true:
 			wait a tick

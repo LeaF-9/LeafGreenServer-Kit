@@ -73,7 +73,12 @@ function kitTimerEngineer(player: player):
 	set {Kit-Fuel::%{_player}%} to 100
 	set {_fuels} to 0
 	create bossbar titled "&8&lFuel&7: &4&l%{Kit-Fuel::%{_player}%}%" and id "%{_player}%-Fuel" for {_player} with progress {Kit-Fuel::%{_player}%} with colors red with style segmented 10
-	while {Class::%{_player}%} is "Engineer":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "EngineerTimer", {_uuid})
+	while getKitStats({_player}, "EngineerTimer") is {_uuid}:
+		if getKitClass({_player}) is not "Engineer":
+			deleteKitStats({_player}, "EngineerTimer")
+			continue
 		# ループ回数の記録
 		add 1 to {_fuels}
 		# 燃料回復処理
@@ -105,4 +110,6 @@ function kitTimerEngineer(player: player):
 			delete {_hovering}
 			removePotionEffect({_player}, levitation)
 		wait a tick
+	# 新しいタイマーが起動済みの場合は後始末を行わない
+	stop if getKitStats({_player}, "EngineerTimer") is set
 	remove bossbar "%{_player}%-Fuel"

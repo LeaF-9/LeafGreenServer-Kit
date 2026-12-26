@@ -63,17 +63,28 @@ on explode:
 
 # Timer
 function kitTimerBomber(player: player):
-	while {Class::%{_player}%} is "Bomber":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "BomberTimer", {_uuid})
+	while getKitStats({_player}, "BomberTimer") is {_uuid}:
+		if getKitClass({_player}) is not "Bomber":
+			deleteKitStats({_player}, "BomberTimer")
+			continue
 		loop 10 times:
-			if {Class::%{_player}%} is "Bomber":
+			if all:
+				getKitStats({_player}, "BomberTimer") is {_uuid}
+				getKitClass({_player}) is "Bomber"
+			then:
 				wait a second
-		{Class::%{_player}%} is "Bomber"
+		continue if getKitStats({_player}, "BomberTimer") is not {_uuid}
+		continue if getKitClass({_player}) is not "Bomber"
 		set {_tnt} to amount of tnt in {_player}'s inventory
 		if {_tnt} < 9:
 			give a tnt to {_player}
 		set {_arrow} to amount of arrow in {_player}'s inventory
 		if {_arrow} < 16:
 			give an arrow to {_player}
+	# 新しいタイマーが起動済みの場合は後始末を行わない
+	stop if getKitStats({_player}, "BomberTimer") is set
 	loop all creepers:
 		metadata value "biologic-bomb" of loop-creeper is "%{_player}%"
 		delete loop-creeper

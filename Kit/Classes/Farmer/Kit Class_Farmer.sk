@@ -966,7 +966,12 @@ local function soundWither(entity: entity):
 function kitTimerFarmer(player: player):
 	set {_statsName} to "Farmer-PlantedLocations"
 	set {_meter} to 3.5
-	while {Class::%{_player}%} is "Farmer":
+	set {_timerUUID} to a random uuid
+	setKitStats({_player}, "FarmerTimer", {_timerUUID})
+	while getKitStats({_player}, "FarmerTimer") is {_timerUUID}:
+		if getKitClass({_player}) is not "Farmer":
+			deleteKitStats({_player}, "FarmerTimer")
+			continue
 		delete {_hit}
 		set {_hit} to target entity of {_player}
 		if {_hit} is set:
@@ -979,6 +984,8 @@ function kitTimerFarmer(player: player):
 			outlineCrop({_player}, {_hit}) if {_distance} <= {_meter}
 		wait a tick
 
+	# 新しいタイマーが起動済みの場合は後始末を行わない
+	stop if getKitStats({_player}, "FarmerTimer") is set
 	set {_uuid} to "%uuid of {_player}%"
 	loop all entities:
 		set {_checkEntity} to loop-entity

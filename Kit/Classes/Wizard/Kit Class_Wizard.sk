@@ -162,8 +162,15 @@ command /manaset <number>:
 function kitTimerWizard(player: player):
 	set {Kit-Mana::%{_player}%} to 30
 	create bossbar titled "&b&lMana&5: &9&l%{Kit-Mana::%{_player}%}%" and id "%{_player}%-Mana" for {_player} with progress {Kit-Mana::%{_player}%} with colors blue with style segmented 10
-	while {Class::%{_player}%} is "Wizard":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "WizardTimer", {_uuid})
+	while getKitStats({_player}, "WizardTimer") is {_uuid}:
+		if getKitClass({_player}) is not "Wizard":
+			deleteKitStats({_player}, "WizardTimer")
+			continue
 		set bossbar "%{_player}%-Mana" title to "&b&lMana&5: &9&l%{Kit-Mana::%{_player}%}%"
 		set bossbar "%{_player}%-Mana" value to {Kit-Mana::%{_player}%}
 		wait a second
+	# 新しいタイマーが起動済みの場合は後始末を行わない
+	stop if getKitStats({_player}, "WizardTimer") is set
 	remove bossbar "%{_player}%-Mana"

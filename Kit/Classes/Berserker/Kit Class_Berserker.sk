@@ -52,7 +52,12 @@ local function kitParticle_Berserk_Hit(player: player, damage: number):
 function kitTimerBerserker(player: player):
 	setKitStats({_player}, "NoSupport", true)
 	setKitStats({_player}, "Berserk", true)
-	while {Class::%{_player}%} is "Berserker":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "BerserkerTimer", {_uuid})
+	while getKitStats({_player}, "BerserkerTimer") is {_uuid}:
+		if getKitClass({_player}) is not "Berserker":
+			deleteKitStats({_player}, "BerserkerTimer")
+			continue
 		# Berserk - weakness
 		set {_range} to {@berserk-range}
 		if getKitStats({_player}, "BerserkTime") is set:

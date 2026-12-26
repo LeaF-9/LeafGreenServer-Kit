@@ -104,7 +104,12 @@ on damage of player:
 
 # Timer
 function kitTimerHunter(player: player):
-	while {Class::%{_player}%} is "Hunter":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "HunterTimer", {_uuid})
+	while getKitStats({_player}, "HunterTimer") is {_uuid}:
+		if getKitClass({_player}) is not "Hunter":
+			deleteKitStats({_player}, "HunterTimer")
+			continue
 #	Grappling Arrow CT
 		wait a tick
 		if {_bossbar} is not set:
@@ -137,4 +142,5 @@ function kitTimerHunter(player: player):
 			set bossbar "%{_player}%-GrapplingArrow" title to "&6&lGrappling Arrow &b&lCT&7: &a&l%{_timetext}%"
 			set bossbar "%{_player}%-GrapplingArrow" value to {_prog}
 
+	# ボスバーは新しいタイマーの1tick待機後に作成されるため、起動済みの判定は不要
 	remove bossbar "%{_player}%-GrapplingArrow"

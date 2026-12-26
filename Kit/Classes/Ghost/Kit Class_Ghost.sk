@@ -6,7 +6,7 @@ on death of player:
 	if {Class::%{-LastKiller::%victim%}%} is "Ghost":
 		{Class::%victim%} is not "Ghost"
 		getKitStats({-LastKiller::%victim%}, "SpareSoul") is not set
-		checkCT({_player}, "Spare Soul") is true
+		checkCT({-LastKiller::%victim%}, "Spare Soul") is true
 		setKitStats({-LastKiller::%victim%}, "SpareSoul", true)
 		setKitStats({-LastKiller::%victim%}, "Resurrection", true)
 		set {_memsg} to kitGhostMessage("§5魂を補充しました...", true)
@@ -174,6 +174,8 @@ local function startSpiritTimer(player: player):
 		set bossbar {_timer.id} title to "&4&lSpirit&0: &5&l%{Kit-Spirits::%{_player}%}%"
 		set bossbar {_timer.id} value to {Kit-Spirits::%{_player}%}
 		wait a second
+	# 新しいタイマーが起動済みの場合は後始末を行わない
+	stop if getKitStats({_player}, "SpiritTimer") is set
 	remove bossbar {_timer.id}
 
 local function getSpiritTimerID(player: player) :: text:

@@ -72,7 +72,12 @@ on death of player:
 
 # Timer
 function kitTimerNinja(player: player):
-	while {Class::%{_player}%} is "Ninja":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "NinjaTimer", {_uuid})
+	while getKitStats({_player}, "NinjaTimer") is {_uuid}:
+		if getKitClass({_player}) is not "Ninja":
+			deleteKitStats({_player}, "NinjaTimer")
+			continue
 		if {_player}'s gamemode is creative or spectator:
 			wait a tick
 			continue
@@ -112,5 +117,7 @@ function kitTimerNinja(player: player):
 		else:
 			remove bossbar "%{_player}%-DoubleJump"
 		wait a tick
+	# 新しいタイマーが起動済みの場合は後始末を行わない
+	stop if getKitStats({_player}, "NinjaTimer") is set
 	remove bossbar "%{_player}%-DoubleJump"
 	disallow fly for {_player}

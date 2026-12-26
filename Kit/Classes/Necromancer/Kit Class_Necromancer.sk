@@ -423,7 +423,12 @@ function kitTimerNecromancer(player: player):
 	create bossbar titled "&5&lNecromance&0: &4&l%{Kit-Necromance::%{_player}%}%" and id "%{_player}%-Necromance" for {_player} with progress {Kit-Necromance::%{_player}%} with colors purple with style segmented 10
 
 	set {_playerUUID} to (uuid of {_player}).toString()
-	while {Class::%{_player}%} is "Necromancer":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "NecromancerTimer", {_uuid})
+	while getKitStats({_player}, "NecromancerTimer") is {_uuid}:
+		if getKitClass({_player}) is not "Necromancer":
+			deleteKitStats({_player}, "NecromancerTimer")
+			continue
 		add 1 to {_timer}  # Timer処理
 		# --- Undead処理 ---
 		if {_timer} >= 20:
@@ -486,4 +491,10 @@ function kitTimerNecromancer(player: player):
 		set {_targeted} to {_tg}
 		# ---------------------
 		wait a tick
+	# 発光させたままの死体を元に戻す
+	if {_targeted} is set:
+		deleteMetadata({_targeted}, "targetdead.%{_player}%")
+		packetUnglowing({_player}, {_targeted})
+	# 新しいタイマーが起動済みの場合は後始末を行わない
+	stop if getKitStats({_player}, "NecromancerTimer") is set
 	remove bossbar "%{_player}%-Necromance"

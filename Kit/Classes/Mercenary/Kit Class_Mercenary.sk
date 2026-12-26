@@ -2,7 +2,12 @@
 
 # Timer
 function kitTimerMercenary(player: player):
-	while {Class::%{_player}%} is "Mercenary":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "MercenaryTimer", {_uuid})
+	while getKitStats({_player}, "MercenaryTimer") is {_uuid}:
+		if getKitClass({_player}) is not "Mercenary":
+			deleteKitStats({_player}, "MercenaryTimer")
+			continue
 		loop all players:
 			kitCheckTeam({_player}, loop-player, false) is true
 			getDebuffs(loop-player, "Blood") is true

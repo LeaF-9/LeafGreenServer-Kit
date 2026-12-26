@@ -98,7 +98,12 @@ function kitTimerRich(player: player):
 	set {_secloop} to 4
 	set {_nowloop} to 0
 
-	while {Class::%{_player}%} is "Rich":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "RichTimer", {_uuid})
+	while getKitStats({_player}, "RichTimer") is {_uuid}:
+		if getKitClass({_player}) is not "Rich":
+			deleteKitStats({_player}, "RichTimer")
+			continue
 		add 1 to {_nowloop}
 		if {_nowloop} >= {_secloop}:
 			set {_nowloop} to 0

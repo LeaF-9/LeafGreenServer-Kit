@@ -25,7 +25,12 @@ function kitTimerHealer(player: player):
 	set {Kit-Odo::%{_player}%} to 10
 	set {_odotimer} to 0
 	create bossbar titled "&d&lOdo&5: &c&l%{Kit-Odo::%{_player}%}%" and id "%{_player}%-Odo" for {_player} with progress {Kit-Odo::%{_player}%} with colors pink with style segmented 10
-	while {Class::%{_player}%} is "Healer":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "HealerTimer", {_uuid})
+	while getKitStats({_player}, "HealerTimer") is {_uuid}:
+		if getKitClass({_player}) is not "Healer":
+			deleteKitStats({_player}, "HealerTimer")
+			continue
 		# --- オド関連の処理 ---
 		add 1 to {_odotimer}
 		if {_odotimer} >= 200:
@@ -55,4 +60,6 @@ function kitTimerHealer(player: player):
 				spawnParticle_Dust(rgb({_r}, {_g}, 0), 1, {_el}, {_player})
 		# --------------------------
 		wait a tick
+	# 新しいタイマーが起動済みの場合は後始末を行わない
+	stop if getKitStats({_player}, "HealerTimer") is set
 	remove bossbar "%{_player}%-Odo"
