@@ -1,22 +1,48 @@
+options:
+	# --- リスポーンバリア演出設定 ---
+	# 表示するアイコン (スプライトID)
+	display-sprite: "minecraft:item/barrier"
+	# アイコンの大きさ (倍率 / 8で約1.6ブロック)
+	display-scale: 8
+	# アイコン中心の高さ (プレイヤー座標からの高さ / m)
+	display-height: 1
+	# ディスプレイの描画距離 (倍率)
+	display-view-range: 1000
+	# アイコンの中心をEntity位置に合わせるための補正値 (大きさ1あたり / 通常は変更不要)
+	display-offset-x: -0.025
+	display-offset-y: -0.15
+
+import:
+	org.bukkit.Color
+	org.bukkit.entity.Display$Billboard
+
 function enableRespawnBarrier(player: player, respawnloc: location):
 	set {-respawnBarrier::%{_player}%} to true
 	# Display召喚処理
-	set {_loc} to location of {_player}
-	set {_barrierDisplay} to spawnEntity(item display, {_loc})
+	set {_loc} to location {@display-height} meters above {_player}
+	set {_barrierDisplay} to spawnEntity(text display, {_loc})
+	# 視界を遮らないよう、本人にだけ非表示にする
+	hide {_barrierDisplay} from {_player}
 
 	setBrightness({_barrierDisplay})
+	{_barrierDisplay}.setBillboard(Billboard.CENTER)
 	{_barrierDisplay}.setTeleportDuration(1)
 	{_barrierDisplay}.setInterpolationDuration(1)
-	{_barrierDisplay}.setViewRange(1000)
+	{_barrierDisplay}.setViewRange({@display-view-range})
+	{_barrierDisplay}.setSeeThrough(false)
+	{_barrierDisplay}.setDefaultBackground(false)
+	set {_background} to new Color(0, 0, 0, 0)
+	{_barrierDisplay}.setBackgroundColor({_background})
 
-	set {_item} to barrier
 	set {_rotation} to getQuaternionf(0, 0, 0, 1)
-	set {_translation} to getVector3f(0, 1, 0)
-	set {_scale} to getVector3f(1.25, 1.25, 1)
-	set {_transformation} to getTransformation({_rotation}, {_rotation}, {_translation}, {_scale})
+	set {_offsetX} to {@display-scale} * {@display-offset-x}
+	set {_offsetY} to {@display-scale} * {@display-offset-y}
+	set {_translation} to getVector3f({_offsetX}, {_offsetY}, 0)
+	set {_scale} to getVector3f({@display-scale}, {@display-scale}, 1)
+	setTransformation({_barrierDisplay}, {_rotation}, {_rotation}, {_translation}, {_scale})
 
-	setDisplayItem({_barrierDisplay}, {_item})
-	{_barrierDisplay}.setTransformation({_transformation})
+	set {_icon} to getTextSprite({@display-sprite})
+	{_barrierDisplay}.text({_icon})
 
 	set {_tick} to 200
 	while {_tick} > 0:
@@ -30,7 +56,7 @@ function enableRespawnBarrier(player: player, respawnloc: location):
 			set {_tick} to 0
 			continue
 
-		set {_playerLocation} to location of {_player}
+		set {_playerLocation} to location {@display-height} meters above {_player}
 		set yaw of {_playerLocation} to 0
 		set pitch of {_playerLocation} to 0
 		teleport {_barrierDisplay} to {_playerLocation}
