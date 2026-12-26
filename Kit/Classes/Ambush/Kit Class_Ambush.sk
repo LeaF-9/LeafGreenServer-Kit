@@ -5,6 +5,7 @@ options:
 	metadata-continuable-invisible: "Continuable Invisible - Active"
 	metadata-spyaction: "Spy Action - Active"
 	spyaction-sneaktime: 100
+	spyaction-prepare-limitmeter: 1
 	spyaction-limitmeter: 10
 	metadata-stealthbehavior-damage: "Stealth Behavior - Damage"
 
@@ -25,7 +26,8 @@ on sneak toggle:
 local function kitEffect_SpyAction(player: player):
 	kitMsg({_player}, "§7身を潜める準備をします...")
 
-	set {_baseloc} to location of {_player}
+	set {_prepare.location} to location of {_player}
+	set {_prepare.distance} to 0
 	set {_ln} to 0
 	loop {@spyaction-sneaktime} times:
 		wait a tick
@@ -34,11 +36,13 @@ local function kitEffect_SpyAction(player: player):
 			kitMsg({_player}, "§c§lスニークを解除した為,潜伏できませんでした...")
 			kitSound_SpyAction_Cancel({_player})
 			stop
-		set {_nowloc} to location of {_player}
-		set yaw of {_nowloc} to yaw of {_baseloc}
-		set pitch of {_nowloc} to pitch of {_baseloc}
-		if {_nowloc} is not {_baseloc}:
-			kitMsg({_player}, "§c§l準備中に動いた為,潜伏できませんでした...")
+		# 合計移動距離の計測
+		set {_prepare.now} to location of {_player}
+		set {_prepare.movement} to distance between {_prepare.location} and {_prepare.now}
+		add {_prepare.movement} to {_prepare.distance}
+		set {_prepare.location} to {_prepare.now}
+		if {_prepare.distance} >= {@spyaction-prepare-limitmeter}:
+			kitMsg({_player}, "§c§l準備中に動きすぎた為,潜伏できませんでした...")
 			kitSound_SpyAction_Cancel({_player})
 			stop
 
