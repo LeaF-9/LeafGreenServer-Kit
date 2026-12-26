@@ -1,5 +1,11 @@
 # Freeze Magic
 
+options:
+	player-height: 1.8
+
+import:
+	org.bukkit.FluidCollisionMode
+
 function kitEffect_FreezeMagic(player: player):
 	set {_mana} to kitManaCalc({_player}, 10)
 	if {Kit-Mana::%{_player}%} < {_mana}:
@@ -14,12 +20,34 @@ function kitEffect_FreezeMagic(player: player):
 	subtract {_mana} from {Kit-Mana::%{_player}%}
 
 function kitEffect_FreezeMagic_Magic(player: player, loc: location):
+	set {_world} to world of {_loc}
+	set {_fluid} to (FluidCollisionMode.NEVER)
+	set {_downvec} to vector(0, -1, 0)
 	loop all players in radius 5 around {_loc}:
 		kitCheckTeam({_player}, loop-player, false) is true
 		set {_pl} to location of block at loop-player
 		subtract 0.5 from y of {_pl}
 		set yaw of {_pl} to yaw of loop-player
 		set pitch of {_pl} to pitch of loop-player
+
+		# 接地y座標を取得 (ハーフブロック等の内部にTPさせないため)
+		# 地面と同じ高さから判定すると誤差で埋まるため、足元の少し上から判定する
+		set {_tploc} to {_pl}
+		set {_playerloc} to location of loop-player
+		set {_checkloc} to {_pl}
+		set y of {_checkloc} to (y of {_playerloc}) + 0.1
+		set {_distance} to (y of {_checkloc}) - (y of {_pl})
+		set {_rayTrace} to {_world}.rayTraceBlocks({_checkloc}, {_downvec}, {_distance}, {_fluid}, true)
+		set {_hitBlock} to {_rayTrace}.getHitBlock()
+		if {_hitBlock} is set:
+			set {_hitPos} to {_rayTrace}.getHitPosition()
+			set y of {_tploc} to (y of {_hitPos})
+
+		# 頭が天井の氷に重なる高さの場合は、氷全体を1ブロック上にずらす
+		set {_heady} to (y of {_tploc}) + {@player-height}
+		set {_roofy} to (y of {_pl}) + 2
+		add 1 to y of {_pl} if {_heady} > {_roofy}
+
 		# 0
 		if block below {_pl} is air:
 			set {_loc} to location of block below {_pl}
@@ -65,7 +93,7 @@ function kitEffect_FreezeMagic_Magic(player: player, loc: location):
 			set {_loc} to location of block above {_plu}
 			add {_loc} to {_lb::*}
 			make all players see block at {_loc} as ice
-		teleport loop-player to {_pl}
+		teleport loop-player to {_tploc}
 		kitInvincible(loop-player, 40)
 		message formatted "§1凍結魔法を受けた!" to loop-player
 		kitMsg({_player}, "§5%loop-player% §dに§1凍結魔法§dを付与した!")
