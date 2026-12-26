@@ -1,8 +1,40 @@
-# Death Curse
+# skill-name: Death Curse
 
 options:
+	skill-name: "Death Curse"
+	stats-count: "Death Curse - Count"
+
+	# --- カウントダウン設定 ---
+	# カウントの秒数 (最大体力の設定値も兼ねる)
+	count-second: 10
+	# カウント1回あたりのtick
+	count-interval: 20
+
+	# カウント中、自身に付与する移動速度低下
+	slowness-level: 3
+	slowness-tick: 200
+
+	# --- 滅殺呪術設定 ---
 	charge-tick: 20
 	effect-radius: 10
+
+	# --- 滅殺呪術の演出設定 ---
+	# 呪印の円周上の点の数 / 1tickあたりの回転角度
+	circle-point: 24
+	circle-spin: 7
+	# 1tickあたりに吸い込まれる軌跡の数 / 到達までのtick
+	absorb-count: 6
+	absorb-tick: 10
+	# 衝撃波の円周上の点の数 / 広がりきるまでのtick
+	shockwave-point: 36
+	shockwave-tick: 10
+	# 呪柱の高さ (m)
+	pillar-height: 12
+	# 爆発時に飛び散る軌跡の数 / 到達までのtick
+	burst-count: 40
+	burst-tick: 15
+
+
 
 function kitEffect_DeathCurse(player: player):
 	set {_SkillTarget} to getKitStats({_player}, "SkillTarget")
@@ -10,88 +42,136 @@ function kitEffect_DeathCurse(player: player):
 		send action bar "§c§l対象が存在しません!" to {_player}
 		stop
 
-	if (health of {_player}) is not (max health of {_player}):
-		send action bar "§c§l自身の体力が不足しています!" to {_player}
+	if kitCheckSpirit({_player}, {@skill-name}) is false:
 		stop
 
-	if (health of {_SkillTarget}) is not (max health of {_SkillTarget}):
-		send action bar "§c§l対象の体力が不足しています!" to {_player}
-		stop
-
-	if kitCheckSpirit({_player}, "Death Curse") is false:
-		stop
-
-	nameCT({_player}, "Death Curse")
+	nameCT({_player}, {@skill-name})
 	set {_tg} to {_SkillTarget}
 
-	set {_memsg1} to kitGhostMessage("§4%{_tg}% §5に死の呪いをかけた...")
+	set {_memsg} to kitGhostMessage("§4%{_tg}% §5に死の呪いをかけた...")
 	set {_youmsg} to kitGhostMessage("§5%{_player}% §4に死の呪いをかけられてしまった!", true)
-	kitMsg({_player}, {_memsg1})
+	kitMsg({_player}, {_memsg})
 	message formatted {_youmsg} to {_tg}
-	set {_health} to 11
-	set {_counting} to true
-	add {_player} to {_titlePlayers::*}
-	add {_tg} to {_titlePlayers::*}
 
-	loop 11 times:
-		continue if {_counting} is false
+	effectCountdown({_player}, {_tg})
 
-		packetGlowing({_player}, {_tg})
-		packetGlowing({_tg}, {_player})
-		particleCounting({_player}, {_tg})
-		soundCounting({_player}, {_tg})
+# カウント中に自身がダメージを受けた場合、カウントを中止する
+# 無敵やシールドで無効化されたダメージは対象外
+on damage of player with priority MONITOR:
+	getKitStats(victim, {@stats-count}) is set
+	event.isCancelled() is false
+	getShield(victim) <= 0
+	set {_dmg} to getDamageModification_ALL(victim, damage)
+	{_dmg} > 0
+	deleteKitStats(victim, {@stats-count})
 
-		subtract 1 from {_health}
-		set {_p.health} to health of {_player}
-		set {_t.health} to health of {_tg}
-		set health of {_player} to {_health} if {_p.health} > {_health}
-		set health of {_tg} to {_health} if {_t.health} > {_health}
-		LastKiller({_tg}, {_player})
-		set {_title} to "§4§l§k! §5§l%{_health}% §4§l§k!"
-		set {_subtitle} to kitGhostMessage("§0滅殺呪術発動中", true)
-		sendTitle({_titlePlayers::*}, {_title}, {_subtitle}, 1 second, 0.1 seconds, 0.1 seconds)
 
-		loop 20 times:
-			continue if {_counting} is false
-			# player check
-			if all:
-				kitCheckAlive({_player}) is false
-				getKitStats({_player}, "Heautoscopy") is not set
-			then:
-				set {_counting} to false
-				set {_l} to location of {_player}
-				add {_l} to {_deathPoints::*}
-			# target check
-			if all:
-				kitCheckAlive({_tg}) is false
-				getKitStats({_tg}, "Heautoscopy") is not set
-			then:
-				set {_counting} to false
-				set {_l} to location of {_tg}
-				add {_l} to {_deathPoints::*}
-			continue if {_counting} is false
+
+local function effectCountdown(player: player, target: player):
+	set {_id} to "%a random uuid%"
+	setKitStats({_player}, {@stats-count}, {_id})
+	applyEffect({_player}, slowness, {@slowness-level}, {@slowness-tick}, true)
+	# 滅殺呪術の溜め中に自身が死亡した場合に備え、発動時のチームを保存
+	set {_team} to getTeam({_player})
+
+	set {_status} to "counting"
+	set {_count} to {@count-second}
+	set {_loopcount} to {@count-second} + 1
+	loop {_loopcount} times:
+		continue if {_status} is not "counting"
+
+		effectCount({_player}, {_target}, {_count})
+		subtract 1 from {_count}
+		set {_status} to checkCountdown({_player}, {_target}, {_id})
+
+		loop {@count-interval} times:
+			continue if {_status} is not "counting"
 			wait a tick
+			set {_status} to checkCountdown({_player}, {_target}, {_id})
 
-	particleCharge({_deathPoints::*})
-	soundCharge({_deathPoints::*})
+	# 発動地点
+	set {_loc} to location of {_target}
+
+	if getKitStats({_player}, {@stats-count}) is {_id}:
+		deleteKitStats({_player}, {@stats-count})
+	removePotionEffect({_player}, slowness)
+	packetUnglowing({_player}, {_target})
+	packetUnglowing({_target}, {_player})
+
+	if {_status} is "cancel":
+		set {_memsg} to kitGhostMessage("§8死の呪いが中断されてしまった...")
+		set {_youmsg} to kitGhostMessage("§8死の呪いが中断された...", true)
+		kitMsg({_player}, {_memsg})
+		message formatted {_youmsg} to {_target}
+		stop
+
+	particleCharge({_loc})
+	soundCharge({_loc})
 
 	loop {@charge-tick} times:
 		wait a tick
 
-	for {_l} in {_deathPoints::*}:
-		effectExplosion({_player}, {_l})
+	effectExplosion({_player}, {_loc}, {_team})
 
-local function effectExplosion(player: player, loc: location):
+# カウント1回分の処理
+local function effectCount(player: player, target: player, count: number):
+	packetGlowing({_player}, {_target})
+	packetGlowing({_target}, {_player})
+	particleCounting({_player}, {_target})
+	soundCounting({_player}, {_target})
+
+	add {_player} to {_titlePlayers::*}
+	add {_target} to {_titlePlayers::*}
+	set {_title} to "§4§l§k! §5§l%{_count}% §4§l§k!"
+	set {_subtitle} to kitGhostMessage("§0滅殺呪術発動中", true)
+	sendTitle({_titlePlayers::*}, {_title}, {_subtitle}, 1 second, 0.1 seconds, 0.1 seconds)
+
+	LastKiller({_target}, {_player})
+	if {_count} <= 0:
+		set health of {_target} to 0
+		stop
+
+	# 最大体力が既に設定値以下の場合は変更しない
+	set {_max} to max health of {_target}
+	if {_max} > {_count}:
+		kitMaxHealth({_target}, {_count})
+
+# カウントの状態確認
+# counting: 継続 | cancel: 中止 | activate: 滅殺呪術発動
+local function checkCountdown(player: player, target: player, id: text) :: text:
+	# 被ダメージ・退出・ゲーム終了時にはstatsが消去されている
+	set {_nowId} to getKitStats({_player}, {@stats-count})
+	if {_nowId} is not set:
+		return "cancel"
+	if {_nowId} is not {_id}:
+		return "cancel"
+
+	# 道連れ等で同時に死亡した場合も中止になるよう、自身を先に確認する
+	if checkCursedDead({_player}) is true:
+		return "cancel"
+	if checkCursedDead({_target}) is true:
+		return "activate"
+	return "counting"
+
+# Heautoscopy中はspectatorになるため、死亡扱いにしない
+local function checkCursedDead(player: player) :: boolean:
+	if kitCheckAlive({_player}) is true:
+		return false
+	if getKitStats({_player}, "Heautoscopy") is set:
+		return false
+	return true
+
+local function effectExplosion(player: player, loc: location, team: text):
 	particleExplosion({_loc})
 	soundExplosion({_loc})
 	set {_memsg} to kitGhostMessage("§4滅殺呪術 §0が発動しました", true)
 	message formatted {_memsg} to {_player}
 
 	loop all entities in radius {@effect-radius} around {_loc}:
-		kitCheckTeam({_player}, loop-entity, false) is true
+		checkCurseEnemy({_player}, loop-entity, {_team}) is true
 		particleCursed(loop-entity)
 		soundCursed(loop-entity)
-		
+
 		if checkEntityType(loop-entity, player) is false:
 			set health of loop-entity to 0
 			continue
@@ -105,6 +185,17 @@ local function effectExplosion(player: player, loc: location):
 		set {_youmsg} to kitGhostMessage("§5呪い殺されてしまった...", true)
 		message formatted {_youmsg} to loop-entity
 		set health of loop-entity to 0
+
+# 死亡するとKitデータが消去されkitCheckTeamが常にfalseになるため、
+# 自身が死亡している場合は発動時のチームで判定する
+local function checkCurseEnemy(player: player, entity: entity, team: text) :: boolean:
+	if isKitEntity({_player}) is true:
+		return kitCheckTeam({_player}, {_entity}, false)
+
+	return false if isKitEntity({_entity}) is false
+	return false if isShieldEntity({_entity}) is true
+	return false if getTeam({_entity}) is {_team}
+	return true
 
 
 
@@ -168,41 +259,95 @@ local function particleCounting(player: player, target: player):
 
 		add  {_plusrad} to {_rad}
 
-local function particleCharge(locs: locations):
+local function particleCharge(loc: location):
 	add rgb(15, 15, 15) to {_colors::*}
 	add rgb(19, 7, 37) to {_colors::*}
 	add rgb(26, 13, 37) to {_colors::*}
 
-	loop {@charge-tick} times:
-		for {_l} in {_locs::*}:
-			set {_c} to a random integer between 30 and 80
-			loop {_c} times:
-				set {_c.2} to a random integer between 1 and 3
-				set {_p} to a random number between 0.5 and {@effect-radius}
-				set {_v} to randomVector({_p})
-				set {_block} to a black concrete
-				set {_el} to {_l} ~ {_v}
-				loop {_c.2} times:
-					spawnParticle_Block({_block}, {_el})
-		
-			set {_c} to a random integer between 50 and 100
-			loop {_c} times:
-				set {_c.2} to a random integer between 3 and 8
-				set {_p} to a random number between 0.5 and {@effect-radius}
-				set {_v} to randomVector({_p})
-				set {_color} to a random element out of {_colors::*}
-				set {_el} to {_l} ~ {_v}
-				loop {_c.2} times:
-					spawnParticle_Spell(effect, {_color}, 0.5, {_el})
-			
-			set {_c} to a random integer between 30 and 50
-			loop {_c} times:
-				set {_p} to a random number between 0.5 and {@effect-radius}
-				set {_v} to randomVector({_p})
-				set {_el} to {_l} ~ {_v}
-				set {_pv} to {_v} * vector(0.1, 0.1, 0.1)
-				spawnParticle_Vector(large_smoke, {_pv}, 0.75, {_el})
+	particleChargeCircle({_loc})
+	particleChargeAbsorb({_loc})
 
+	loop {@charge-tick} times:
+		set {_c} to a random integer between 30 and 80
+		loop {_c} times:
+			set {_c.2} to a random integer between 1 and 3
+			set {_p} to a random number between 0.5 and {@effect-radius}
+			set {_v} to randomVector({_p})
+			set {_block} to a black concrete
+			set {_el} to {_loc} ~ {_v}
+			loop {_c.2} times:
+				spawnParticle_Block({_block}, {_el})
+
+		set {_c} to a random integer between 50 and 100
+		loop {_c} times:
+			set {_c.2} to a random integer between 3 and 8
+			set {_p} to a random number between 0.5 and {@effect-radius}
+			set {_v} to randomVector({_p})
+			set {_color} to a random element out of {_colors::*}
+			set {_el} to {_loc} ~ {_v}
+			loop {_c.2} times:
+				spawnParticle_Spell(effect, {_color}, 0.5, {_el})
+
+		set {_c} to a random integer between 30 and 50
+		loop {_c} times:
+			set {_p} to a random number between 0.5 and {@effect-radius}
+			set {_v} to randomVector({_p})
+			set {_el} to {_loc} ~ {_v}
+			set {_pv} to {_v} * vector(0.1, 0.1, 0.1)
+			spawnParticle_Vector(large_smoke, {_pv}, 0.75, {_el})
+
+		wait a tick
+
+# 効果範囲を示す外周の呪印と、中心へ収束していく呪印
+local function particleChargeCircle(loc: location):
+	add rgb(112, 8, 24) to {_colors.outer::*}
+	add rgb(134, 16, 38) to {_colors.outer::*}
+	add rgb(94, 6, 40) to {_colors.outer::*}
+	add rgb(122, 24, 20) to {_colors.outer::*}
+
+	add rgb(66, 14, 104) to {_colors.inner::*}
+	add rgb(82, 22, 118) to {_colors.inner::*}
+	add rgb(54, 10, 92) to {_colors.inner::*}
+
+	set {_baseloc} to location 0.2 meters above {_loc}
+	set {_addrad} to 360 / {@circle-point}
+	set {_rad} to 0
+	set {_radius} to {@effect-radius}
+	set {_subradius} to {@effect-radius} / {@charge-tick}
+
+	loop {@charge-tick} times:
+		loop {@circle-point} times:
+			add {_addrad} to {_rad}
+			set {_v} to vector({@effect-radius}, 0, 0)
+			rotate {_v} around y-axis by {_rad}
+			set {_el} to {_baseloc} ~ {_v}
+			set {_color} to a random element out of {_colors.outer::*}
+			spawnParticle_Dust({_color}, 2.5, {_el})
+
+			set {_v} to vector({_radius}, 0, 0)
+			rotate {_v} around y-axis by ({_rad} * -1)
+			set {_el} to {_baseloc} ~ {_v}
+			set {_color} to a random element out of {_colors.inner::*}
+			spawnParticle_Dust({_color}, 2, {_el})
+
+		subtract {_subradius} from {_radius}
+		add {@circle-spin} to {_rad}
+		wait a tick
+
+# 周囲から中心へ吸い込まれる軌跡
+local function particleChargeAbsorb(loc: location):
+	add rgb(96, 12, 44) to {_colors::*}
+	add rgb(74, 16, 100) to {_colors::*}
+	add rgb(110, 20, 72) to {_colors::*}
+	add rgb(58, 10, 84) to {_colors::*}
+
+	set {_centerloc} to location 1 meter above {_loc}
+	loop {@charge-tick} times:
+		loop {@absorb-count} times:
+			set {_v} to randomVector({@effect-radius})
+			set {_el} to {_centerloc} ~ {_v}
+			set {_color} to a random element out of {_colors::*}
+			spawnParticle_Trail({_color}, {_centerloc}, {@absorb-tick} ticks, {_el})
 		wait a tick
 
 local function particleExplosion(loc: location):
@@ -239,6 +384,76 @@ local function particleExplosion(loc: location):
 		set {_rv} to {_v} * vector(0.1, 0.1, 0.1)
 		spawnParticle_Vector(soul_fire_flame, {_rv}, 0.3, {_el})
 
+	particleExplosionBurst({_loc})
+	particleExplosionPillar({_loc})
+	particleExplosionShockwave({_loc})
+
+# 閃光と、中心から飛び散る軌跡
+local function particleExplosionBurst(loc: location):
+	add rgb(120, 14, 40) to {_colors::*}
+	add rgb(92, 18, 116) to {_colors::*}
+	add rgb(140, 22, 66) to {_colors::*}
+	add rgb(70, 12, 98) to {_colors::*}
+
+	set {_centerloc} to location 1 meter above {_loc}
+	set {_color} to a random element out of {_colors::*}
+	spawnParticle_Color(flash, {_color}, {_centerloc})
+
+	loop {@burst-count} times:
+		set {_v} to randomVector({@effect-radius})
+		set {_el} to {_centerloc} ~ {_v}
+		set {_color} to a random element out of {_colors::*}
+		spawnParticle_Trail({_color}, {_el}, {@burst-tick} ticks, {_centerloc})
+
+# 中心から立ち昇る呪柱
+local function particleExplosionPillar(loc: location):
+	add rgb(40, 8, 70) to {_colors::*}
+	add rgb(56, 10, 62) to {_colors::*}
+	add rgb(28, 10, 84) to {_colors::*}
+
+	set {_upvec} to vector(0, 1, 0)
+	set {_y} to 0
+	loop {@pillar-height} * 2 times:
+		set {_base} to location {_y} meters above {_loc}
+		loop 3 times:
+			set {_el} to moveRandomLocation({_base}, 0.6)
+			set {_color} to a random element out of {_colors::*}
+			set {_size} to a random number between 3 and 4
+			spawnParticle_Dust({_color}, {_size}, {_el})
+
+			set {_el} to moveRandomLocation({_base}, 0.6)
+			set {_pow} to a random number between 0.1 and 0.4
+			spawnParticle_Vector(soul_fire_flame, {_upvec}, {_pow}, {_el})
+		add 0.5 to {_y}
+
+# 効果範囲の端まで地面を走る衝撃波
+local function particleExplosionShockwave(loc: location):
+	add rgb(128, 12, 34) to {_colors::*}
+	add rgb(104, 10, 52) to {_colors::*}
+	add rgb(88, 14, 78) to {_colors::*}
+	add rgb(140, 26, 28) to {_colors::*}
+
+	set {_baseloc} to location 0.3 meters above {_loc}
+	set {_addrad} to 360 / {@shockwave-point}
+	set {_rad} to 0
+	set {_radius} to 0
+	set {_addradius} to {@effect-radius} / {@shockwave-tick}
+
+	loop {@shockwave-tick} times:
+		add {_addradius} to {_radius}
+		loop {@shockwave-point} times:
+			add {_addrad} to {_rad}
+			set {_v} to vector({_radius}, 0, 0)
+			rotate {_v} around y-axis by {_rad}
+			set {_el} to {_baseloc} ~ {_v}
+			set {_color} to a random element out of {_colors::*}
+			spawnParticle_Dust({_color}, 3, {_el})
+
+			chance of 35%:
+				set {_sv} to normalized {_v}
+				spawnParticle_Vector(large_smoke, {_sv}, 0.2, {_el})
+		wait a tick
+
 local function particleCursed(entity: entity):
 	set {_count} to a random integer between 20 and 30
 	set {_block} to a black concrete
@@ -248,11 +463,10 @@ local function particleCursed(entity: entity):
 
 local function soundCounting(player: player, target: player):
 	playSound("entity.wither.hurt", 5, 1, {_player})
-	playSound("entity.wither.hurt", 5, 1, {_tg})
+	playSound("entity.wither.hurt", 5, 1, {_target})
 
-local function soundCharge(locs: locations):
-	for {_l} in {_locs::*}:
-		playSound("entity.wither.ambient", 1, 0.65, {_l})
+local function soundCharge(loc: location):
+	playSound("entity.wither.ambient", 1, 0.65, {_loc})
 
 local function soundExplosion(loc: location):
 	playSound("entity.wither.death", 2, 0.5, {_loc})
