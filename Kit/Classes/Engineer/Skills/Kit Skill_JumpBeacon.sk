@@ -16,7 +16,7 @@ function kitEffect_JumpBeacon(player: player):
 		type of loop-entity is block display
 		set {_metadata} to getPersistentData(loop-entity, "kit-block")
 		{_metadata} contains {@machine-key}
-		getPersistentData(loop-entity, {_metadata}) is "%{_player}%"
+		getFakeOwner(loop-entity) is {_player}
 		add 0.5 to {_allnum}
 	if {_allnum} >= 3:
 		set {_toptime} to 0
@@ -102,8 +102,7 @@ function kitEffect_JumpBeacon_Select(player: player):
 			checkEntityType(loop-entity, block display) is true
 			set {_metadata} to getPersistentData(loop-entity, "kit-block")
 			{_metadata} contains {@machine-key}
-			set {_holder} to getPersistentData(loop-entity, {_metadata})
-			set {_holder} to {_holder} parsed as offline player
+			set {_holder} to getFakeOwner(loop-entity)
 			kitCheckTeam({_player}, {_holder}, true) is true
 			set {_target} to loop-entity
 	if {_target} is not set:
@@ -133,8 +132,7 @@ function kitEffect_JumpBeacon_Jump(jumper: player, target: entity):
 		wait a tick
 	deleteKitStats({_jumper}, "JumpBeacon-Using")
 	set {_metadata} to getPersistentData({_target}, "kit-block")
-	set {_goaler} to getPersistentData({_target}, {_metadata})
-	set {_goaler} to {_goaler} parsed as offline player
+	set {_goaler} to getFakeOwner({_target})
 	if checkFuel({_goaler}, 3) is false:
 		message formatted "§4燃料不足によりジャンプが中断されました" to {_jumper}
 		stop
@@ -143,8 +141,8 @@ function kitEffect_JumpBeacon_Jump(jumper: player, target: entity):
 	message formatted "§aジャンプに成功しました!" to {_jumper}
 	kitFakeDeleteData({_goaler}, {_metadata})
 	set {_num} to {_metadata}
-	replace "%{@machine-key}%-" with "" in {_metadata}
-	deleteKitStats({_player}, "JumpBeacon-Time-%{_num}%")
+	replace "%{@machine-key}%-" with "" in {_num}
+	deleteKitStats({_goaler}, "JumpBeacon-Time-%{_num}%")
 
 function kitParticle_JumpBeacon_Jumped(baseloc: location):
 	playSound("entity.wither.shoot", 1, 2, {_baseloc})

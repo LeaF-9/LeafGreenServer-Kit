@@ -14,7 +14,7 @@ function kitFakeBlock(player: player, location: location, block: object, transfo
 
 	set {_uuid} to uuid of {_player}
 	setPersistentData({_blockdisplay}, "kit-block", {_metadata})
-	setPersistentData({_blockdisplay}, {@owner-key}, "%{_player}%")
+	setPersistentData({_blockdisplay}, {@owner-key}, "%{_uuid}%")
 
 	set {-FakeBlocks::%{_player}%} to createNewHashMap() if {-FakeBlocks::%{_player}%} is not set
 	set {_entityList} to {-FakeBlocks::%{_player}%}.get({_metadata})
@@ -45,9 +45,9 @@ function kitFakeItem(player: player, location: location, item: item type, transf
 	setMetadata({_itemdisplay}, {_metadata}, "%{_player}%")
 
 	set {_uuid} to uuid of {_player}
-	setPersistentData({_blockdisplay}, "kit-block", {_metadata})
-	setPersistentData({_blockdisplay}, {@owner-key}, "%{_player}%")
-	
+	setPersistentData({_itemdisplay}, "kit-item", {_metadata})
+	setPersistentData({_itemdisplay}, {@owner-key}, "%{_uuid}%")
+
 	set {-FakeBlocks::%{_player}%} to createNewHashMap() if {-FakeBlocks::%{_player}%} is not set
 	set {_entityList} to {-FakeBlocks::%{_player}%}.get({_metadata})
 	set {_entityList} to createNewArrayList() if {_entityList} is not set
@@ -235,15 +235,29 @@ local function breakMachine(player: player, machine: entity):
 
 	stop if {_target} is {_player}
 	if kitCheckTeam({_player}, {_target}, false) is true:
-		make a fake explosion at location of {_machine}
+		particleExplosion(location of {_machine})
 		kitMsg({_target}, "§9§l%{_metadata}% §cが破壊された!")
 		message formatted "§e%{_target}%§aの§9§l%{_metadata}%§aを破壊しました!" to {_player}
 		kitFakeDeleteData({_target}, {_metadata})
 		stop
 	kitEffectDescription({_player}, "§c§l味方の設置物は破壊できません!")
 
+local function particleExplosion(loc: location):
+	spawnParticle(explosion, {_loc})
+	playSound("entity.generic.explode", 1, 1, {_loc})
+
 
 
 function getFakeOwnerKey() :: text:
 	set {_key} to {@owner-key}
+	return {_key}
+
+function getFakeOwner(entity: entity) :: offline player:
+	set {_uuid} to getPersistentData({_entity}, {@owner-key})
+	set {_player} to getPlayer({_uuid})
+	return {_player}
+
+local function getKeySyntax(key: text) :: text:
+	replace " " with "_" in {_key}
+	set {_key} to {_key}.toLowerCase()
 	return {_key}
