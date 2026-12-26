@@ -12,7 +12,12 @@ import:
 function kitEffect_SowingHoe_Timer(player: player):
 	set {_fluid} to (FluidCollisionMode.NEVER)
 	set {_weapontool} to kitWeaponItem("Farmer", 1)
-	while {Class::%{_player}%} is "Farmer":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "SowingHoe-Timer", {_uuid})
+	while getKitStats({_player}, "SowingHoe-Timer") is {_uuid}:
+		if getKitClass({_player}) is not "Farmer":
+			deleteKitStats({_player}, "SowingHoe-Timer")
+			continue
 		set {_tool} to tool of {_player}
 		if {_tool} is not {_weapontool}:
 			deleteKitStats({_player}, {@stats-plant-location})

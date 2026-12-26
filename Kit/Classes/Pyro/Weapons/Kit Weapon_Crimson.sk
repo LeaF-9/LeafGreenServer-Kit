@@ -1,6 +1,11 @@
 # Crimson
 function kitEffect_Crimson_Timer(player: player):
-	while {Class::%{_player}%} is "Pyro":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "Crimson-Timer", {_uuid})
+	while getKitStats({_player}, "Crimson-Timer") is {_uuid}:
+		if getKitClass({_player}) is not "Pyro":
+			deleteKitStats({_player}, "Crimson-Timer")
+			continue
 		kitEffect_Crimson_Apply({_player})
 		wait a second
 

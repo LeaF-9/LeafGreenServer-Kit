@@ -12,7 +12,12 @@ on damage:
 function kitEffect_InfernoStaff_Timer(player: player):
 	set {_weapontool} to kitWeaponItem("Pyro", 2)
 
-	while {Class::%{_player}%} is "Pyro":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "InfernoStaff-Timer", {_uuid})
+	while getKitStats({_player}, "InfernoStaff-Timer") is {_uuid}:
+		if getKitClass({_player}) is not "Pyro":
+			deleteKitStats({_player}, "InfernoStaff-Timer")
+			continue
 		set {_tool} to {_player}'s tool
 		kitEffect_InfernoStaff_Bar({_player}) if {_tool} is {_weapontool}
 		wait a tick

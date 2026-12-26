@@ -15,7 +15,12 @@ import:
 
 function kitEffect_SkinScanner_Timer(player: player):
 	set {_tool} to kitSkillItem("Thief", 6)
-	while {Class::%{_player}%} is "Thief":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "SkinScanner-Timer", {_uuid})
+	while getKitStats({_player}, "SkinScanner-Timer") is {_uuid}:
+		if getKitClass({_player}) is not "Thief":
+			deleteKitStats({_player}, "SkinScanner-Timer")
+			continue
 		set {_playertool} to tool of {_player}
 		if {_playertool} is not {_tool}:
 			if {_targeted} is set:
@@ -60,6 +65,10 @@ function kitEffect_SkinScanner_Timer(player: player):
 		set {_targeted} to {_tg}
 		# ---------------------
 		wait a tick
+	# 発光させたままの死体を元に戻す
+	if {_targeted} is set:
+		deleteMetadata({_player}, {@metadata-targeted})
+		packetUnglowing({_player}, {_targeted})
 
 function kitEffect_SkinScanner(player: player):
 	set {_targeted} to getMetadata({_player}, {@metadata-targeted})

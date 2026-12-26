@@ -2,7 +2,12 @@
 
 function kitEffect_TolleStone_Timer(player: player):
 	set {_weaponitem} to kitWeaponItem("Reflector", 3)
-	while {Class::%{_player}%} is "Reflector":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "TolleStone-Timer", {_uuid})
+	while getKitStats({_player}, "TolleStone-Timer") is {_uuid}:
+		if getKitClass({_player}) is not "Reflector":
+			deleteKitStats({_player}, "TolleStone-Timer")
+			continue
 		set {_tool} to tool of {_player}
 		if {_tool} is {_weaponitem}:
 			send action bar "<##ae5ec7>§l蓄積傷<##f9c7ff>取得済" to {_player} if getKitStats({_player}, "TolleStone") is true

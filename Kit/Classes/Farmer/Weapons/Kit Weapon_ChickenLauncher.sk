@@ -25,7 +25,12 @@ function kitEffect_ChickenLauncher_LeftClick(player: player, event: object):
 
 function kitEffect_ChickenLauncher_Timer(player: player):
 	set {_weapon} to kitWeaponItem("Farmer", 3)
-	while {Class::%{_player}%} is "Farmer":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "ChickenLauncher-Timer", {_uuid})
+	while getKitStats({_player}, "ChickenLauncher-Timer") is {_uuid}:
+		if getKitClass({_player}) is not "Farmer":
+			deleteKitStats({_player}, "ChickenLauncher-Timer")
+			continue
 		set {_tool} to tool of {_player}
 		effectBar({_player}) if {_tool} is {_weapon}
 		wait a tick

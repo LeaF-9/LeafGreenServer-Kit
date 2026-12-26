@@ -2,7 +2,12 @@
 
 function kitEffect_Upwinger_Timer(player: player):
 	set {_weapontool} to kitWeaponItem("Knocker", 2)
-	while {Class::%{_player}%} is "Knocker":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "Upwinger-Timer", {_uuid})
+	while getKitStats({_player}, "Upwinger-Timer") is {_uuid}:
+		if getKitClass({_player}) is not "Knocker":
+			deleteKitStats({_player}, "Upwinger-Timer")
+			continue
 		set {_tool} to {_player}'s tool
 		kitEffect_Upwinger_Fall({_player}) if {_tool} is {_weapontool}
 		wait a tick

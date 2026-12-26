@@ -24,7 +24,12 @@ options:
 function kitEffect_Gemmer_Timer(player: player):
 	setKitStats({_player}, {@stats-gem}, {@gem-initial})
 	set {_tool} to kitWeaponItem("Thief", 2)
-	while {Class::%{_player}%} is "Thief":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "Gemmer-Timer", {_uuid})
+	while getKitStats({_player}, "Gemmer-Timer") is {_uuid}:
+		if getKitClass({_player}) is not "Thief":
+			deleteKitStats({_player}, "Gemmer-Timer")
+			continue
 		set {_playertool} to tool of {_player}
 		if {_playertool} is not {_tool}:
 			wait a tick

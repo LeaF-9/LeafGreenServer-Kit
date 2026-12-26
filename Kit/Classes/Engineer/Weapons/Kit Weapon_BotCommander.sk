@@ -128,7 +128,12 @@ function engineerBotAI(player: player):
 	unload yml "botai.%{_player}%"
 
 	# bot ai
-	while {Class::%{_player}%} is "Engineer":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "BotCommander-Timer", {_uuid})
+	while getKitStats({_player}, "BotCommander-Timer") is {_uuid}:
+		if getKitClass({_player}) is not "Engineer":
+			deleteKitStats({_player}, "BotCommander-Timer")
+			continue
 		delete {_target}
 
 		# Defence Mode
@@ -309,6 +314,7 @@ function engineerBotAI(player: player):
 					teleport loop-skeleton to {_tl}
 					playSound("block.beacon.deactivate", 1, 2, loop-skeleton)
 		wait a tick
+	# 復活時はボット数の記録も消えるため、残っているボットを必ず削除する
 	loop all skeletons:
 		metadata value "Bot Owner" of loop-skeleton is "%{_player}%"
 		delete loop-skeleton

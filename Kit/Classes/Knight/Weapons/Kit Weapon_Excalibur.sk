@@ -1,7 +1,12 @@
 # Excalibur
 
 function kitEffect_Excalibur_Timer(player: player):
-	while {Class::%{_player}%} is "Knight":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "Excalibur-Timer", {_uuid})
+	while getKitStats({_player}, "Excalibur-Timer") is {_uuid}:
+		if getKitClass({_player}) is not "Knight":
+			deleteKitStats({_player}, "Excalibur-Timer")
+			continue
 		kitEffect_Excalibur_Glow({_player})
 		wait a second
 

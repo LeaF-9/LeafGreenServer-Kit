@@ -4,7 +4,12 @@ function kitEffect_GearyCog_Timer(player: player):
 	setKitStats({_player}, "GearyCog", true) if getKitStats({_player}, "GearyCog") is not set
 
 	set {_weapontool} to kitWeaponItem("Engineer", 2)
-	while {Class::%{_player}%} is "Engineer":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "GearyCog-Timer", {_uuid})
+	while getKitStats({_player}, "GearyCog-Timer") is {_uuid}:
+		if getKitClass({_player}) is not "Engineer":
+			deleteKitStats({_player}, "GearyCog-Timer")
+			continue
 		# ツール情報の設定
 		set {_tool} to {_player}'s tool
 

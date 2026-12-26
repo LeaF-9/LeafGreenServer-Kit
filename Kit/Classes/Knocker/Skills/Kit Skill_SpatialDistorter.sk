@@ -8,7 +8,12 @@ options:
 
 function kitEffect_SpatialDistorter_Timer(player: player):
 	set {_skilltool} to kitSkillItem("Knocker", 4)
-	while {Class::%{_player}%} is "Knocker":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "SpatialDistorter-Timer", {_uuid})
+	while getKitStats({_player}, "SpatialDistorter-Timer") is {_uuid}:
+		if getKitClass({_player}) is not "Knocker":
+			deleteKitStats({_player}, "SpatialDistorter-Timer")
+			continue
 		set {_tool} to {_player}'s tool
 		kitSkill_SpatialDistorter_ActionBar({_player}) if {_tool} is {_skilltool}
 		wait a tick

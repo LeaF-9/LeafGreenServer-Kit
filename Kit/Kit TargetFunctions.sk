@@ -116,6 +116,10 @@ function kitTargetTimer(player: player):
 		kitTargetTimer_Thief({_player})
 		stop
 
+	# 多重起動の防止 (古いタイマーはuuidの不一致で終了)
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "TargetTimer", {_uuid})
+
 	# ターゲットのリストを作成
 	set {_targettypes::*} to getTypes()
 	# ターゲットを発動するスキルの確認
@@ -147,7 +151,10 @@ function kitTargetTimer(player: player):
 		set {_loop-type} to loop-value
 		remove {_loop-type} from {_targettypes::*} if {_existtype::%{_loop-type}%} is not set
 
-	while {Class::%{_player}%} is {_class}:
+	while getKitStats({_player}, "TargetTimer") is {_uuid}:
+		if getKitClass({_player}) is not {_class}:
+			deleteKitStats({_player}, "TargetTimer")
+			continue
 		set {_tool} to {_player}'s tool
 		set {_name} to getItemName({_tool})
 		if checkCT({_player}, {_name}, true) is false:
@@ -180,11 +187,18 @@ function kitTargetTimer(player: player):
 			kitTargetAround({_player}, {_meter}, true) if {_loop-type} is "around-ally"
 			kitTargetAround({_player}, {_meter}) if {_loop-type} is "around-enemy"
 		wait a tick
+	# 新しいタイマーが起動済みでも、対象は次のループで再設定されるため判定は不要
 	kitTargetReset({_player})
 
 local function kitTargetTimer_Thief(player: player):
 	set {_targettypes::*} to getTypes()
-	while {Class::%{_player}%} is "Thief":
+	# 多重起動の防止 (古いタイマーはuuidの不一致で終了)
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "TargetTimer", {_uuid})
+	while getKitStats({_player}, "TargetTimer") is {_uuid}:
+		if getKitClass({_player}) is not "Thief":
+			deleteKitStats({_player}, "TargetTimer")
+			continue
 		set {_tool} to {_player}'s tool
 		set {_itemkey} to getNamespacedKey({_tool}, "item-key", "string")
 		# Loadoutでないアイテムは除外
@@ -231,9 +245,10 @@ local function kitTargetTimer_Thief(player: player):
 
 			kitTargetLocation({_player}, {_meter}) if {_loop-type} is "target-location"
 			
-			kitTargetAround({_player}, {_meter}, true) if {_looptype} is "around-ally"
+			kitTargetAround({_player}, {_meter}, true) if {_loop-type} is "around-ally"
 			kitTargetAround({_player}, {_meter}) if {_loop-type} is "around-enemy"
 		wait a tick
+	# 新しいタイマーが起動済みでも、対象は次のループで再設定されるため判定は不要
 	kitTargetReset({_player})
 
 local function getTypes() :: texts:

@@ -21,7 +21,12 @@ options:
 
 function kitEffect_JackpotStriker_Timer(player: player):
 	set {_tool} to kitWeaponItem("Rich", 3)
-	while {Class::%{_player}%} is "Rich":
+	set {_uuid} to a random uuid
+	setKitStats({_player}, "JackpotStriker-Timer", {_uuid})
+	while getKitStats({_player}, "JackpotStriker-Timer") is {_uuid}:
+		if getKitClass({_player}) is not "Rich":
+			deleteKitStats({_player}, "JackpotStriker-Timer")
+			continue
 		set {_nowtool} to tool of {_player}
 		kitEffect_JackpotStriker_Remain({_player}) if {_nowtool} is {_tool}
 		wait a second
