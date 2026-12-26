@@ -125,6 +125,8 @@ function kitGhostMessage(text: text, bold: boolean = false) :: text:
 options:
 	spirit-timer-prefix: "SpiritTimer-"
 	spirit-max-distance: 30
+	# 1秒以内にこの距離(m)以上移動した場合、Spiritを獲得しない
+	spirit-move-distance: 1
 
 # Timer
 function kitTimerGhost(player: player):
@@ -137,12 +139,19 @@ local function startSpiritTimer(player: player):
 	create bossbar titled "&4&lSpirit&0: &5&l%{Kit-Spirits::%{_player}%}%" and id {_timer.id} for {_player} with progress {Kit-Spirits::%{_player}%} with colors red with style segmented 10
 	set {_uuid} to a random uuid
 	setKitStats({_player}, "SpiritTimer", {_uuid})
+	set {_lastLocation} to location of {_player}
 	while getKitStats({_player}, "SpiritTimer") is {_uuid}:
 		delete {_target}
 		if getKitClass({_player}) is not "Ghost":
 			deleteKitStats({_player}, "SpiritTimer")
 			continue
-		if metadata value "Phren Possession" of {_player} is not set:
+		set {_location} to location of {_player}
+		set {_moveDistance} to distance between {_lastLocation} and {_location}
+		set {_lastLocation} to {_location}
+		if all:
+			metadata value "Phren Possession" of {_player} is not set
+			{_moveDistance} < {@spirit-move-distance}
+		then:
 			set {_spiritDistance} to 50
 			loop all players in radius {@spirit-max-distance} around {_player}:
 				kitCheckTeam(loop-player, {_player}, false) is true
