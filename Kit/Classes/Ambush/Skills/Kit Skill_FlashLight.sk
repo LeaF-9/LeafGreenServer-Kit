@@ -26,7 +26,7 @@ function kitEffect_FlashLight(player: player):
 	loop all players in radius {@flash-radius} around {_baseloc}:
 		kitCheckTeam({_player}, loop-player, false) is true
 		{_hit.%uuid of loop-player%} is not set
-		checkCanSee(loop-player, {_effloc}) is true
+		checkCanSee(loop-player, {_baseloc}) is true
 		applyEffect(loop-player, blindness, 1, {@flash-tick})
 		message formatted {@effect-message} to loop-player
 		kitParticle_FlashLight_Blind(loop-player, {@flash-tick})
@@ -71,32 +71,33 @@ local function kitParticle_FlashLight_Launch(player: player, loc: location):
 			spawnParticle(end_rod, {_el})
 
 local function kitParticle_FlashLight_Display(player: player, location: location):
-	set {_item} to glowstone
-	set {_rgb} to rgb(255, 244, 33)
-	set {_color} to {_rgb}.asBukkitColor()
+	# 発光
+	set {_color} to rgb(240, 226, 151)
+	spawnParticle_Color(flash, {_color}, {_loc})
 
-	spawn an item display at {_location}
-	set {_itemdisplay} to spawned item display
-	setGameType({_itemdisplay})
-	set metadata value "Flash Light - Entity" of {_itemdisplay} to {_player}
+	set {_now} to now
+	set {_el} to {_location}
+	add -0.25 to y-coordinate of {_el}
+	spawn a magma cube at {_el}
+	set {_flashEntity} to spawned magma cube
 
-	setBrightness({_itemdisplay})
-	{_itemdisplay}.setGlowColorOverride({_color})
-	{_itemdisplay}.setGlowing(true)
-	{_itemdisplay}.setTeleportDuration(1)
-	{_itemdisplay}.setInterpolationDuration(1)
-	{_itemdisplay}.setViewRange(30)
-	setDisplayItem({_itemdisplay}, {_item})
+	{_flashEntity}.setGravity(false)
+	{_flashEntity}.setSize(1)
+	{_flashEntity}.setInvulnerable(true)
+	{_flashEntity}.setPersistent(true)
+	{_flashEntity}.setAI(false)
+	{_flashEntity}.setSilent(true)
+	{_flashEntity}.setGlowing(true)
+	{_flashEntity}.setLootTable(null)
+	{_flashEntity}.setInvisible(true)
 
-	set {_id} to {_itemdisplay}.getEntityId()
-	set {_manager} to ProtocolLibrary.getProtocolManager()
-	set {_packet} to {_manager}.createPacket(PacketType.Play.Server.ENTITY_DESTROY)
-	set {_ids} to Lists.newArrayList({_id})
-	{_packet}.getIntLists().write(0, {_ids})
-	ProtocolLibrary.getProtocolManager().sendServerPacket({_player}, {_packet})
-
-	wait a second
-	{_itemdisplay}.remove()
+	setMetadata({_flashEntity}, "Flash Light - Glowing", {_now})
+	hide {_flashEntity} from {_player}
+	
+	wait 10 ticks
+	loop all magma cubes:
+		getMetadata(loop-magma cube, "Flash Light - Glowing") is {_now}
+		delete loop-magma cube
 
 local function kitParticle_FlashLight_Blind(entity: entity, tick: number):
 	playSound("entity.experience_orb.pickup", 2, 0.7, {_entity})
